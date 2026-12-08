@@ -1,6 +1,8 @@
 """Routes: auth, lessons, quiz, progress. Teacher dashboard (Phase 4)
 and the ML adaptive engine (Phase 3) plug in here.
 """
+import random
+from datetime import date
 from functools import wraps
 
 from flask import (
@@ -165,6 +167,75 @@ def lesson(lesson_id):
     return render_template("lesson.html", lesson=row, n_q=n_q)
 
 
+def _award_badge(db, user_id, badge):
+    """Idempotent: the UNIQUE(user_id, badge) keeps it to one award."""
+    db.execute(
+        "INSERT OR IGNORE INTO badges (user_id, badge) VALUES (?, ?)",
+        (user_id, badge),
+    )
+
+
+def _touch_activity(db, user_id):
+    db.execute(
+        "UPDATE progress SET last_active = ? WHERE user_id = ?",
+        (date.today().isoformat(), user_id),
+    )
+
+
+def _lesson_done(db, user_id, lesson_id):
+    total = db.execute(
+        "SELECT COUNT(*) c FROM questions WHERE lesson_id = ?", (lesson_id,)
+    ).fetchone()["c"]
+    done = db.execute(
+        "SELECT COUNT(DISTINCT a.question_id) c FROM answers a"
+        " JOIN questions q ON q.id = a.question_id"
+        " WHERE a.user_id = ? AND a.is_synthetic = 0 AND q.lesson_id = ?",
+        (user_id, lesson_id),
+    ).fetchone()["c"]
+    return total > 0 and done >= total
+
+
+def _lesson_all_correct(db, user_id, lesson_id):
+    row = db.execute(
+        "SELECT COUNT(*) n, SUM(a.correct) c FROM answers a"
+        " JOIN questions q ON q.id = a.question_id"
+        " WHERE a.user_id = ? AND a.is_synthetic = 0 AND q.lesson_id = ?",
+        (user_id, lesson_id),
+    ).fetchone()
+    return row["n"] > 0 and row["c"] == row["n"]
+
+
+def _class_finished(db, user_id, grade):
+    lessons = db.execute(
+        "SELECT id FROM lessons WHERE level = ?", (grade,)
+    ).fetchall()
+    return bool(lessons) and all(
+        _lesson_done(db, user_id, l["id"]) for l in lessons
+    )
+
+
+def _check_badges(db, user_id, lesson_id=None):
+    """Award badges automatically after each quiz answer."""
+    if lesson_id is not None and _lesson_done(db, user_id, lesson_id):
+        _award_badge(db, user_id, "First Lesson")
+        if _lesson_all_correct(db, user_id, lesson_id):
+            _award_badge(db, user_id, "Perfect Quiz")
+    user = db.execute(
+        "SELECT grade FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    if user and _class_finished(db, user_id, user["grade"]):
+        _award_badge(db, user_id, "Class Finished")
+    active_days = db.execute(
+        "SELECT COUNT(DISTINCT date(answered_at)) c FROM answers"
+        " WHERE user_id = ? AND is_synthetic = 0"
+        " AND date(answered_at) >= date('now', '-6 days')",
+        (user_id,),
+    ).fetchone()["c"]
+    if active_days >= 7:
+        _award_badge(db, user_id, "7-Day Streak")
+    db.commit()
+
+
 def _progress_row(db, user_id):
     row = db.execute(
         "SELECT * FROM progress WHERE user_id = ?", (user_id,)
@@ -270,6 +341,9 @@ def answer(lesson_id):
          min(5, 1 + new_correct // 10), new_correct // 5, user_id),
     )
     db.commit()
+    _touch_activity(db, user_id)
+    db.commit()
+    _check_badges(db, user_id, lesson_id)
     answered = session.get("quiz_answered", [])
     answered.append(q["id"])
     session["quiz_answered"] = answered
@@ -307,6 +381,140 @@ def progress():
     )
     return render_template(
         "progress.html", prog=prog, per_subject=per_subject, accuracy=accuracy
+    )
+
+
+@bp.route("/exam/<int:grade>", methods=["GET", "POST"])
+@login_required
+def exam(grade):
+    """Exam mode: one 10-question test across the class's subjects."""
+    if grade not in (1, 2, 3, 4, 5):
+        flash("Pick a class from 1 to 5 for the exam.")
+        return redirect(url_for("main.lessons"))
+    db = get_db()
+    user_id = session["user_id"]
+    if request.method == "POST":
+        qids = session.get("exam_qids", [])
+        if session.get("exam_grade") != grade or not qids:
+            flash("Please start the exam again.")
+            return redirect(url_for("main.exam", grade=grade))
+        placeholders = ",".join("?" for _ in qids)
+        rows = db.execute(
+            f"SELECT * FROM questions WHERE id IN ({placeholders})",
+            qids,
+        ).fetchall()
+        by_id = {r["id"]: r for r in rows}
+        correct = 0
+        results = []
+        for qid in qids:
+            q = by_id.get(qid)
+            if q is None:
+                continue
+            choice = request.form.get(f"q_{qid}", "")
+            ok = choice == q["correct"]
+            correct += 1 if ok else 0
+            results.append((q, choice, ok))
+        total = len(results)
+        pct = round(100 * correct / total) if total else 0
+        db.execute(
+            "INSERT INTO exam_results (user_id, grade, total, correct, pct)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (user_id, grade, total, correct, pct),
+        )
+        db.commit()
+        session.pop("exam_qids", None)
+        session.pop("exam_grade", None)
+        return render_template(
+            "exam_result.html", grade=grade, total=total, correct=correct,
+            pct=pct, passed=pct >= 60, results=results,
+        )
+    if session.get("exam_grade") != grade or not session.get("exam_qids"):
+        pool = db.execute(
+            "SELECT q.* FROM questions q JOIN lessons l ON l.id = q.lesson_id"
+            " WHERE l.level = ? ORDER BY q.id",
+            (grade,),
+        ).fetchall()
+        rng = random.Random(grade * 1000 + user_id)
+        picked = rng.sample(pool, min(10, len(pool)))
+        session["exam_qids"] = [q["id"] for q in picked]
+        session["exam_grade"] = grade
+        questions = picked
+    else:
+        placeholders = ",".join("?" for _ in session["exam_qids"])
+        rows = db.execute(
+            f"SELECT * FROM questions WHERE id IN ({placeholders})",
+            session["exam_qids"],
+        ).fetchall()
+        by_id = {r["id"]: r for r in rows}
+        questions = [by_id[qid] for qid in session["exam_qids"]
+                     if qid in by_id]
+    return render_template("exam.html", grade=grade, questions=questions)
+
+
+@bp.route("/certificate/<int:grade>")
+@login_required
+def certificate(grade):
+    """Printable certificate: passed that class's exam (>=60%) or
+    finished all that class's lessons. Print button only, no download."""
+    if grade not in (1, 2, 3, 4, 5):
+        flash("Pick a class from 1 to 5.")
+        return redirect(url_for("main.progress"))
+    db = get_db()
+    user_id = session["user_id"]
+    user = db.execute(
+        "SELECT * FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    best = db.execute(
+        "SELECT MAX(pct) m FROM exam_results WHERE user_id = ? AND grade = ?",
+        (user_id, grade),
+    ).fetchone()["m"]
+    passed_exam = best is not None and best >= 60
+    finished = _class_finished(db, user_id, grade)
+    if not (passed_exam or finished):
+        flash(f"Finish Class {grade} lessons or pass the Class {grade} exam (60%+) to earn this certificate.")
+        return redirect(url_for("main.progress"))
+    reason = (
+        f"passed the Class {grade} exam with {int(best)}%"
+        if passed_exam else f"finished all Class {grade} lessons"
+    )
+    return render_template(
+        "certificate.html", student=user, grade=grade, reason=reason,
+        today=date.today().strftime("%d %B %Y"),
+    )
+
+
+@bp.route("/report/<int:student_id>")
+@login_required
+@teacher_required
+def report(student_id):
+    """One printable page per child, for parents/teachers."""
+    db = get_db()
+    student = db.execute(
+        "SELECT * FROM users WHERE id = ? AND role = 'student'",
+        (student_id,),
+    ).fetchone()
+    if student is None:
+        flash("Student not found.")
+        return redirect(url_for("main.teacher"))
+    per_subject = db.execute(
+        "SELECT subject, COUNT(*) n, SUM(correct) c,"
+        " ROUND(100.0*SUM(correct)/COUNT(*)) pct FROM answers"
+        " WHERE user_id = ? AND is_synthetic = 0 GROUP BY subject ORDER BY pct ASC",
+        (student_id,),
+    ).fetchall()
+    badges = db.execute(
+        "SELECT badge, awarded_at FROM badges WHERE user_id = ? ORDER BY awarded_at",
+        (student_id,),
+    ).fetchall()
+    exams = db.execute(
+        "SELECT grade, total, correct, pct, taken_at FROM exam_results"
+        " WHERE user_id = ? ORDER BY taken_at DESC",
+        (student_id,),
+    ).fetchall()
+    prog = _progress_row(db, student_id)
+    return render_template(
+        "report.html", student=student, prog=prog, per_subject=per_subject,
+        badges=badges, exams=exams,
     )
 
 

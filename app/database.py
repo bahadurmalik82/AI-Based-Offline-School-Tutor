@@ -64,7 +64,26 @@ CREATE TABLE IF NOT EXISTS progress (
     streak INTEGER NOT NULL DEFAULT 0,
     best_streak INTEGER NOT NULL DEFAULT 0,
     level INTEGER NOT NULL DEFAULT 1,
-    stars INTEGER NOT NULL DEFAULT 0
+    stars INTEGER NOT NULL DEFAULT 0,
+    last_active TEXT
+);
+
+CREATE TABLE IF NOT EXISTS badges (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    badge TEXT NOT NULL,
+    awarded_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(user_id, badge)
+);
+
+CREATE TABLE IF NOT EXISTS exam_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    grade INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    correct INTEGER NOT NULL,
+    pct REAL NOT NULL,
+    taken_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 """
 
@@ -85,6 +104,12 @@ def close_db(_error=None):
 def init_db():
     db = get_db()
     db.executescript(SCHEMA)
+    # Safe migration for databases created before progress.last_active
+    # existed: add the column only if it is missing (fresh DBs already
+    # have it from the schema above).
+    cols = [r[1] for r in db.execute("PRAGMA table_info(progress)").fetchall()]
+    if cols and "last_active" not in cols:
+        db.execute("ALTER TABLE progress ADD COLUMN last_active TEXT")
     db.commit()
     from .seed import seed_all
 

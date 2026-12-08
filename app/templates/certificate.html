@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Certificate — Class {{ grade }}{% endblock %}
+{% block content %}
+<div class="panel glass" id="certificate-card" style="text-align:center;border:4px solid #f59e0b">
+  <div style="font-size:3rem">🏅</div>
+  <h1 style="font-size:2rem">Certificate of Achievement</h1>
+  <p class="muted">Offline School Tutor</p>
+  <p style="font-size:1.2rem">This certificate is awarded to</p>
+  <p style="font-size:1.8rem;font-weight:800">{{ student.full_name }}</p>
+  <p style="font-size:1.2rem">for completing <b>Class {{ grade }}</b> — {{ reason }}.</p>
+  <p class="muted">Awarded on {{ today }} · Offline School Tutor, Sindh</p>
+</div>
+<p style="text-align:center;margin-top:16px">
+  <button class="btn btn-gold" type="button" onclick="window.print()">🖨️ Print certificate</button>
+  <a class="btn btn-ghost" href="{{ url_for('main.progress') }}">← My progress</a>
+</p>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Exam result — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass" id="result-card" style="text-align:center">
+  <div style="font-size:3rem">{{ '🎉' if passed else '💪' }}</div>
+  <h1>{{ 'You passed!' if passed else 'Keep practising!' }}</h1>
+  <p style="font-size:1.3rem">Class {{ grade }} exam: <b>{{ correct }} / {{ total }}</b> correct — <b>{{ pct }}%</b></p>
+  {% if passed %}
+  <p>Well done! You can now print your certificate.</p>
+  <p><a class="btn btn-gold" href="{{ url_for('main.certificate', grade=grade) }}">🏅 Get my certificate</a></p>
+  {% else %}
+  <p class="muted">You need 60% to pass. Revise your weak topics on the progress page and try again.</p>
+  {% endif %}
+  <p><button class="btn btn-ghost" type="button" onclick="window.print()">🖨️ Print result card</button>
+  <a class="btn" href="{{ url_for('main.progress') }}">My progress →</a></p>
+</div>
+<div class="panel glass">
+  <h2>Your answers</h2>
+  {% for q, choice, ok in results %}
+  <p>{{ '✅' if ok else '❌' }} <b>{{ q.question }}</b><br>
+  <span class="muted">You picked {{ choice or '—' }} · Correct answer: {{ q.correct }} — {{ q.explanation }}</span></p>
+  {% endfor %}
+</div>
+{% endblock %}

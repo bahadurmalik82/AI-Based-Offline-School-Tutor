@@ -37,13 +37,14 @@
   <h2>👧👦 Students</h2>
   {% if stats.students %}
   <table>
-    <tr><th>Student</th><th>Class</th><th>Answered</th><th>Correct</th><th>Streak</th><th>Level</th><th>ML group</th></tr>
+    <tr><th>Student</th><th>Class</th><th>Answered</th><th>Correct</th><th>Streak</th><th>Level</th><th>ML group</th><th>Report</th></tr>
     {% for s in stats.students %}
     <tr>
       <td>{{ s.full_name }} <span class="muted">({{ s.username }})</span></td>
       <td>{{ s.grade }}</td><td>{{ s.answered }}</td><td>{{ s.correct }}</td>
       <td>🔥 {{ s.streak }}</td><td>{{ s.level }}</td>
       <td><span class="badge">{{ stats.groups.get(s.id, '—') }}</span></td>
+      <td><a href="{{ url_for('main.report', student_id=s.id) }}">📋 Report</a></td>
     </tr>
     {% endfor %}
   </table>

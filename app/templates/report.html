@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Report — {{ student.full_name }}{% endblock %}
+{% block content %}
+<div class="panel glass" id="report-card">
+  <h1>📋 Report: {{ student.full_name }}</h1>
+  <p class="muted">Username: {{ student.username }} · Class {{ student.grade }} · Level {{ prog.level }} · Stars ⭐ {{ prog.stars }}</p>
+  <h2>Per-subject accuracy</h2>
+  {% for row in per_subject %}
+    <p><b>{{ row.subject }}</b> — {{ row.c }}/{{ row.n }} correct ({{ row.pct }}%)</p>
+    <div class="bar-wrap"><div class="bar" style="width:{{ row.pct }}%"></div></div>
+  {% else %}
+    <p class="muted">No real quiz answers yet.</p>
+  {% endfor %}
+  <h2>⚠️ Weak topics (lowest accuracy first)</h2>
+  {% if per_subject %}
+    <p>{{ per_subject[0].subject }} ({{ per_subject[0].pct }}%){% if per_subject|length > 1 %}, {{ per_subject[1].subject }} ({{ per_subject[1].pct }}%){% endif %} — revise these first.</p>
+  {% else %}
+    <p class="muted">No weak topics yet.</p>
+  {% endif %}
+  <h2>🏅 Badges</h2>
+  {% for b in badges %}
+    <p><span class="badge badge-gold">{{ b.badge }}</span> <span class="muted">{{ b.awarded_at[:10] }}</span></p>
+  {% else %}
+    <p class="muted">No badges earned yet.</p>
+  {% endfor %}
+  <h2>📝 Exam results</h2>
+  {% for e in exams %}
+    <p>Class {{ e.grade }}: {{ e.correct }}/{{ e.total }} ({{ e.pct }}%) — {{ e.taken_at[:10] }}</p>
+  {% else %}
+    <p class="muted">No exams taken yet.</p>
+  {% endfor %}
+</div>
+<p style="margin-top:16px">
+  <button class="btn" type="button" onclick="window.print()">🖨️ Print report</button>
+  <a class="btn btn-ghost" href="{{ url_for('main.teacher') }}">← Teacher dashboard</a>
+</p>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Class {{ grade }} Exam — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass">
+  <span class="badge badge-gold">📝 Exam · Class {{ grade }}</span>
+  <h1>Class {{ grade }} exam</h1>
+  <p class="muted">10 questions from all your Class {{ grade }} subjects. Answer them all, then press "Finish exam". You need 60% or more to pass and earn a certificate.</p>
+  <form method="post">
+    {% for q in questions %}
+    <div class="panel glass" style="margin-top:14px">
+      <p><b>Q{{ loop.index }}.</b> <span class="badge">{{ q.subject }}</span></p>
+      <p style="font-size:1.1rem">{{ q.question }}</p>
+      {% for letter, opt in [('A', q.option_a), ('B', q.option_b), ('C', q.option_c), ('D', q.option_d)] %}
+      <label class="option" style="cursor:pointer">
+        <input type="radio" name="q_{{ q.id }}" value="{{ letter }}" required> {{ letter }}. {{ opt }}
+      </label>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <p><button class="btn" type="submit">Finish exam →</button>
+    <a class="btn btn-ghost" href="{{ url_for('main.progress') }}">Cancel</a></p>
+  </form>
+</div>
+{% endblock %}
