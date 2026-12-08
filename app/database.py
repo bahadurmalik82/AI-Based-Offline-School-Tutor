@@ -85,6 +85,15 @@ CREATE TABLE IF NOT EXISTS exam_results (
     pct REAL NOT NULL,
     taken_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS picture_answers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    category TEXT NOT NULL,
+    item TEXT NOT NULL,
+    correct INTEGER NOT NULL,
+    answered_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 

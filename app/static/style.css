@@ -162,3 +162,15 @@ body.simple-mode input, body.simple-mode select { font-size: 1.2rem; padding: 16
   body { background: #fff; }
   .glass { box-shadow: none; backdrop-filter: none; }
 }
+
+/* --- Phase 11: picture quiz --- */
+.pic-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; max-width: 560px; margin: 18px auto; }
+.pic-btn {
+  padding: 18px; cursor: pointer; transition: transform 0.2s ease, box-shadow 0.2s ease;
+  display: flex; align-items: center; justify-content: center; min-height: 150px;
+}
+.pic-btn:hover { transform: translateY(-4px) scale(1.03); box-shadow: 0 20px 44px rgba(15, 36, 64, 0.25); }
+.pic-btn:active { transform: scale(0.96); }
+.pic-btn svg { width: 110px; height: 110px; }
+.pic-answer svg { width: 140px; height: 140px; }
+@media (max-width: 480px) { .pic-grid { gap: 10px; } .pic-btn { min-height: 120px; padding: 10px; } }

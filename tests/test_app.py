@@ -302,3 +302,77 @@ def test_wrong_password_rejected(client):
     r = c.post("/login", data={"username": "ayesha", "password": "wrong"},
                follow_redirects=True)
     assert b"Wrong username or password" in r.data
+
+
+# --- Phase 11: picture quizzes ---
+
+def test_picture_quiz_pages_load(client):
+    c, _ = client
+    assert c.get("/pictures").status_code == 302  # login required
+    _register(c)
+    r = c.get("/pictures")
+    assert r.status_code == 200
+    body = r.data.decode()
+    for word in ["Animals", "Fruits", "Shapes", "Colours", "Numbers"]:
+        assert word in body
+    r = c.get("/picture-quiz/animals")
+    assert r.status_code == 200
+    body = r.data.decode()
+    assert "Hear the word" in body and "<svg" in body
+    assert body.count('name="choice"') == 4  # four big picture buttons
+    assert c.get("/picture-quiz/planets").status_code == 302  # bad category
+
+
+def test_picture_items_complete():
+    from app.pictures import CATEGORIES, PICTURE_ITEMS
+
+    assert set(CATEGORIES) == {"animals", "fruits", "shapes", "colours", "numbers"}
+    for cat in CATEGORIES.values():
+        assert len(cat["items"]) >= 4  # need 4 options per round
+        for key in cat["items"]:
+            item = PICTURE_ITEMS[key]
+            assert item["name"] and item["urdu"]
+            assert item["svg"].strip().startswith("<svg")
+            assert "http" not in item["svg"]  # offline: no external art
+
+
+def _play_picture_round(client, category="animals", correct=True):
+    """Play one round; return the feedback page body."""
+    r = client.get(f"/picture-quiz/{category}")
+    assert r.status_code == 200
+    body = r.data.decode()
+    m = re.search(r'var targetWord = "([^"]+)"', body)
+    assert m, "round must speak a target word"
+    options = re.findall(r'name="choice" value="([^"]+)"', body)
+    assert len(options) == 4
+    from app.pictures import PICTURE_ITEMS
+    target = next(k for k, v in PICTURE_ITEMS.items()
+                  if v["name"] == m.group(1))
+    assert target in options
+    pick = target if correct else next(o for o in options if o != target)
+    r = client.post(f"/picture-quiz/{category}/answer",
+                    data={"choice": pick}, follow_redirects=True)
+    assert r.status_code == 200
+    return r.data.decode()
+
+
+def test_picture_quiz_answer_counts_toward_progress(client):
+    c, db_path = client
+    _register(c)
+    body = _play_picture_round(c, "animals", correct=True)
+    assert "Correct" in body
+    body = _play_picture_round(c, "numbers", correct=False)
+    assert "Not quite" in body
+    db = sqlite3.connect(db_path)
+    row = db.execute(
+        "SELECT total_answered, total_correct FROM progress"
+        " WHERE user_id = (SELECT id FROM users WHERE username = 'ayesha')"
+    ).fetchone()
+    assert row == (2, 1)  # picture answers count like quiz answers
+    pic = db.execute(
+        "SELECT COUNT(*), SUM(correct) FROM picture_answers"
+    ).fetchone()
+    assert pic == (2, 1)
+    r = c.get("/progress")
+    assert "Picture quiz correct" in r.data.decode()
+    db.close()

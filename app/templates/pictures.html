@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Picture Quiz — Offline School Tutor{% endblock %}
+{% block content %}
+<h1>🖼️ Picture Quiz</h1>
+<p class="long-text">No reading needed! Tap a category, listen to the word, then tap the matching picture.</p>
+<div class="grid">
+  {% for key, cat in categories.items() %}
+  <a href="{{ url_for('main.picture_quiz', category=key) }}" style="text-decoration:none;color:inherit">
+    <div class="card glass">
+      <div class="emoji">{{ cat.icon }}</div>
+      <h2>{{ cat.title }}</h2>
+      <p class="long-text">{{ cat['items']|length }} pictures to learn</p>
+      <p><span class="btn btn-small">Play →</span></p>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+<p><a class="btn btn-ghost" href="{{ url_for('main.home') }}">← Home</a></p>
+{% endblock %}

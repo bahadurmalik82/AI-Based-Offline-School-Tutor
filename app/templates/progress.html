@@ -8,6 +8,9 @@
   <div class="stat glass"><div class="num">🔥 {{ prog.streak }}</div><div class="lbl">Current streak</div></div>
   <div class="stat glass"><div class="num">⭐ {{ prog.stars }}</div><div class="lbl">Stars earned</div></div>
   <div class="stat glass"><div class="num">Level {{ prog.level }}</div><div class="lbl">Your level</div></div>
+  {% if pic_stats and pic_stats.n %}
+  <div class="stat glass"><div class="num">🖼️ {{ pic_stats.c }}/{{ pic_stats.n }}</div><div class="lbl">Picture quiz correct</div></div>
+  {% endif %}
 </div>
 <div class="panel glass">
   <h2>🏅 My badges</h2>

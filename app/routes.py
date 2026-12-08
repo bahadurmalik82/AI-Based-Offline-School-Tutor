@@ -13,6 +13,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from .database import get_db
 from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .ml import get_engine
+from .pictures import CATEGORIES, PICTURE_ITEMS, pick_round
 
 bp = Blueprint("main", __name__)
 
@@ -136,6 +137,89 @@ def logout():
 @login_required
 def practice():
     return render_template("practice.html")
+
+
+@bp.route("/pictures")
+@login_required
+def pictures():
+    """Picture-quiz home: pick a category (animals, fruits, shapes,
+    colours, numbers). No reading needed — the tutor says the word."""
+    return render_template("pictures.html", categories=CATEGORIES)
+
+
+@bp.route("/picture-quiz/<category>")
+@login_required
+def picture_quiz(category):
+    if category not in CATEGORIES:
+        flash("Pick a picture category first.")
+        return redirect(url_for("main.pictures"))
+    # A fresh round each visit; the target lives in the session so a
+    # refresh cannot change the question mid-round.
+    if session.get("pq_category") != category or not session.get("pq_target"):
+        target, options = pick_round(category)
+        session["pq_category"] = category
+        session["pq_target"] = target
+        session["pq_options"] = options
+    target = session["pq_target"]
+    options = session["pq_options"]
+    return render_template(
+        "picture_quiz.html", category=category,
+        title=CATEGORIES[category]["title"],
+        target=PICTURE_ITEMS[target], options=[PICTURE_ITEMS[k] for k in options],
+        option_keys=options,
+    )
+
+
+def _bump_progress(db, user_id, is_correct):
+    """Count one answer (text quiz or picture quiz) towards the
+    student's progress totals: answered, correct, streak, level, stars.
+    Same maths as the text-quiz route, so picture answers count exactly
+    like quiz answers for progress and accuracy."""
+    prog = _progress_row(db, user_id)
+    new_streak = prog["streak"] + 1 if is_correct else 0
+    new_total = prog["total_answered"] + 1
+    new_correct = prog["total_correct"] + is_correct
+    db.execute(
+        "UPDATE progress SET total_answered=?, total_correct=?, streak=?,"
+        " best_streak=MAX(best_streak, ?), level=?, stars=? WHERE user_id=?",
+        (new_total, new_correct, new_streak, new_streak,
+         min(5, 1 + new_correct // 10), new_correct // 5, user_id),
+    )
+    return new_streak
+
+
+@bp.route("/picture-quiz/<category>/answer", methods=["POST"])
+@login_required
+def picture_answer(category):
+    if category not in CATEGORIES:
+        flash("Pick a picture category first.")
+        return redirect(url_for("main.pictures"))
+    target = session.get("pq_target")
+    choice = request.form.get("choice", "")
+    if session.get("pq_category") != category or not target or choice not in PICTURE_ITEMS:
+        flash("Please start the picture quiz again.")
+        return redirect(url_for("main.picture_quiz", category=category))
+    user_id = session["user_id"]
+    db = get_db()
+    is_correct = 1 if choice == target else 0
+    db.execute(
+        "INSERT INTO picture_answers (user_id, category, item, correct)"
+        " VALUES (?, ?, ?, ?)",
+        (user_id, category, target, is_correct),
+    )
+    new_streak = _bump_progress(db, user_id, is_correct)
+    db.commit()
+    _touch_activity(db, user_id)
+    db.commit()
+    session.pop("pq_target", None)
+    session.pop("pq_options", None)
+    session.pop("pq_category", None)
+    return render_template(
+        "picture_feedback.html", category=category,
+        title=CATEGORIES[category]["title"],
+        target=PICTURE_ITEMS[target], choice=PICTURE_ITEMS[choice],
+        is_correct=is_correct, streak=new_streak,
+    )
 
 
 @bp.route("/lessons")
@@ -402,13 +486,18 @@ def progress():
         " WHERE user_id = ? ORDER BY taken_at DESC",
         (user_id,),
     ).fetchall()
+    pic_stats = db.execute(
+        "SELECT COUNT(*) n, COALESCE(SUM(correct), 0) c FROM picture_answers"
+        " WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
     user = db.execute(
         "SELECT grade FROM users WHERE id = ?", (user_id,)
     ).fetchone()
     return render_template(
         "progress.html", prog=prog, per_subject=per_subject, accuracy=accuracy,
         weak_topics=weak_topics, wrong_recent=wrong_recent, badges=badges,
-        exams=exams, grade=user["grade"],
+        exams=exams, grade=user["grade"], pic_stats=pic_stats,
     )
 
 

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Picture Quiz — {{ title }}{% endblock %}
+{% block content %}
+<div class="panel glass" style="text-align:center">
+  <span class="badge">{{ title }}</span>
+  <h1>Tap the picture you hear 👂</h1>
+  <p>
+    <button class="btn btn-gold" type="button" onclick="hearWord()" style="font-size:1.3rem;padding:16px 34px">🔊 Hear the word</button>
+    <span id="hear-msg" class="muted"></span>
+  </p>
+  <p class="muted long-text">Listen, then tap the matching picture below. Tap 🔊 again to hear it once more.</p>
+  <form method="post" action="{{ url_for('main.picture_answer', category=category) }}">
+    <div class="pic-grid">
+      {% for key in option_keys %}
+      {% set item = options[loop.index0] %}
+      <button class="pic-btn glass" type="submit" name="choice" value="{{ key }}" aria-label="picture option">
+        {{ item.svg | safe }}
+      </button>
+      {% endfor %}
+    </div>
+  </form>
+  <p><a class="btn btn-ghost" href="{{ url_for('main.pictures') }}">← All picture categories</a></p>
+</div>
+<script>
+  // The tutor says the target word out loud (built-in browser speech,
+  // same as lesson read-aloud). The word itself is never shown as text,
+  // so a child who cannot read yet can still play.
+  var targetWord = {{ target.name|tojson }};
+  function hearWord() {
+    var msg = document.getElementById('hear-msg');
+    if (!('speechSynthesis' in window)) {
+      msg.textContent = 'Sorry — sound is not available in this browser. Ask a teacher to read the word for you.';
+      return;
+    }
+    var synth = window.speechSynthesis;
+    synth.cancel();
+    var u = new SpeechSynthesisUtterance(targetWord);
+    var voices = synth.getVoices();
+    var voice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf('en') === 0; });
+    if (voice) u.voice = voice;
+    u.lang = voice ? voice.lang : 'en-GB';
+    u.rate = 0.85;
+    u.onerror = function () { msg.textContent = 'Sorry — the voice could not play.'; };
+    synth.speak(u);
+  }
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.getVoices();
+    hearWord();  // say the word as soon as the round opens
+  }
+</script>
+{% endblock %}

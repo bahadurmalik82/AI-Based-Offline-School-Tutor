@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Picture Quiz — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass" style="text-align:center">
+  {% if is_correct %}
+    <div style="font-size:3rem">🎉</div>
+    <h1 style="color:var(--good)">Correct! That is a {{ target.name }}!</h1>
+    <p>Streak: <b>{{ streak }} in a row</b> 🔥</p>
+  {% else %}
+    <div style="font-size:3rem">💪</div>
+    <h1 style="color:var(--bad)">Not quite — this is the {{ target.name }}!</h1>
+    <p>You tapped the <b>{{ choice.name }}</b>. Look at the picture below and try again.</p>
+  {% endif %}
+  <div class="pic-answer">{{ target.svg | safe }}</div>
+  <p style="font-size:1.4rem"><b>{{ target.name }}</b> <span class="urdu">{{ target.urdu }}</span></p>
+  <p class="muted">This counts towards your progress, just like a quiz answer.</p>
+  <p><a class="btn" href="{{ url_for('main.picture_quiz', category=category) }}">Next picture →</a>
+  <a class="btn btn-ghost" href="{{ url_for('main.pictures') }}">All categories</a>
+  <a class="btn btn-ghost" href="{{ url_for('main.progress') }}">My progress</a></p>
+</div>
+{% endblock %}

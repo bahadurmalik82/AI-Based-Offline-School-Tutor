@@ -15,6 +15,7 @@
     {% if session.get('user_id') %}
       <a href="{{ url_for('main.lessons') }}">{{ t.lessons }}</a>
       <a href="{{ url_for('main.practice') }}">{{ t.practice }}</a>
+      <a href="{{ url_for('main.pictures') }}">{{ t.pictures }}</a>
       <a href="{{ url_for('main.progress') }}">{{ t.progress }}</a>
       {% if session.get('role') == 'teacher' %}
       <a href="{{ url_for('main.teacher') }}">{{ t.teacher }}</a>
