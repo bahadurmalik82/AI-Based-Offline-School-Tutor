@@ -1,10 +1,63 @@
 {% extends "base.html" %}
 {% block title %}Teacher Dashboard — Offline School Tutor{% endblock %}
 {% block content %}
+<h1>Teacher dashboard 👩‍🏫</h1>
+{% if stats is none %}
+<p>Loading…</p>
+{% else %}
+<div class="stat-row">
+  <div class="stat glass"><div class="num">{{ stats.students | length }}</div><div class="lbl">Real students</div></div>
+  <div class="stat glass"><div class="num">{{ stats.class_accuracy if stats.class_accuracy is not none else '—' }}{% if stats.class_accuracy is not none %}%{% endif %}</div><div class="lbl">Class accuracy ({{ stats.class_n }} real answers)</div></div>
+  <div class="stat glass"><div class="num">{{ stats.metrics.n_synthetic }}</div><div class="lbl">Synthetic seed answers</div></div>
+  <div class="stat glass"><div class="num">{{ stats.metrics.n_real }}</div><div class="lbl">Real answers so far</div></div>
+</div>
+
 <div class="panel glass">
-  <h1>Teacher dashboard 👩‍🏫</h1>
-  {% if stats is none %}
-  <p>The full dashboard — class progress, weak topics, student groups and model accuracy — arrives in Phase 4.</p>
+  <h2>🤖 How good is the tutor's prediction?</h2>
+  {% if stats.metrics.accuracy is not none %}
+  <p><b>{{ (stats.metrics.accuracy * 100) | int }}% accurate</b> at predicting whether a student gets the next question right.</p>
+  <p class="muted">Measured on: {{ stats.metrics.measured_on }}. This number comes from the app's own quiz answers — it changes as real answers come in. Seed answers are synthetic and clearly marked.</p>
+  <div class="bar-wrap"><div class="bar bar-good" data-w="{{ (stats.metrics.accuracy * 100) | int }}"></div></div>
+  {% else %}
+  <p class="muted">Not enough answers yet to measure accuracy (need 10+).</p>
   {% endif %}
 </div>
+
+<div class="panel glass">
+  <h2>⚠️ Weak topics (lowest accuracy first)</h2>
+  {% for w in stats.weak %}
+    <p><b>{{ w.subject }}</b> — {{ w.c }}/{{ w.n }} correct ({{ w.pct }}%)</p>
+    <div class="bar-wrap"><div class="bar" data-w="{{ w.pct }}"></div></div>
+  {% else %}
+    <p class="muted">No real answers yet — weak topics appear once students take quizzes.</p>
+  {% endfor %}
+</div>
+
+<div class="panel glass">
+  <h2>👧👦 Students</h2>
+  {% if stats.students %}
+  <table>
+    <tr><th>Student</th><th>Class</th><th>Answered</th><th>Correct</th><th>Streak</th><th>Level</th><th>ML group</th></tr>
+    {% for s in stats.students %}
+    <tr>
+      <td>{{ s.full_name }} <span class="muted">({{ s.username }})</span></td>
+      <td>{{ s.grade }}</td><td>{{ s.answered }}</td><td>{{ s.correct }}</td>
+      <td>🔥 {{ s.streak }}</td><td>{{ s.level }}</td>
+      <td><span class="badge">{{ stats.groups.get(s.id, '—') }}</span></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">No real students yet — ask students to register from the home page.</p>
+  {% endif %}
+  <p class="muted">Groups come from K-Means on each student's accuracy, difficulty and practice count: Beginner / Developing / Strong.</p>
+</div>
+<script>
+  window.addEventListener('load', function () {
+    document.querySelectorAll('.bar[data-w]').forEach(function (b) {
+      b.style.width = b.getAttribute('data-w') + '%';
+    });
+  });
+</script>
+{% endif %}
 {% endblock %}

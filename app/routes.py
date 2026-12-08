@@ -278,5 +278,36 @@ def progress():
 @login_required
 @teacher_required
 def teacher():
-    # Full dashboard arrives in Phase 4.
-    return render_template("teacher.html", stats=None)
+    db = get_db()
+    engine = get_engine(db)
+    metrics = engine.metrics
+    students = db.execute(
+        "SELECT u.id, u.full_name, u.username, u.grade,"
+        " COALESCE(p.total_answered, 0) answered,"
+        " COALESCE(p.total_correct, 0) correct,"
+        " COALESCE(p.streak, 0) streak, COALESCE(p.level, 1) level"
+        " FROM users u LEFT JOIN progress p ON p.user_id = u.id"
+        " WHERE u.role = 'student' AND u.username NOT LIKE 'synth_%'"
+        " ORDER BY correct DESC"
+    ).fetchall()
+    class_acc = db.execute(
+        "SELECT COUNT(*) n, SUM(correct) c FROM answers WHERE is_synthetic = 0"
+    ).fetchone()
+    weak = db.execute(
+        "SELECT subject, COUNT(*) n, SUM(correct) c, ROUND(100.0*SUM(correct)/COUNT(*)) pct"
+        " FROM answers WHERE is_synthetic = 0 GROUP BY subject ORDER BY pct ASC"
+    ).fetchall()
+    groups = engine.group_students(db)
+    stats = {
+        "metrics": metrics,
+        "students": students,
+        "class_accuracy": (
+            round(100 * class_acc["c"] / class_acc["n"])
+            if class_acc["n"]
+            else None
+        ),
+        "class_n": class_acc["n"],
+        "weak": weak,
+        "groups": groups,
+    }
+    return render_template("teacher.html", stats=stats)
