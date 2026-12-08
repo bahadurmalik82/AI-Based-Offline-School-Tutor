@@ -21,6 +21,18 @@ computer it runs on.
 - **Teacher dashboard:** class progress, weak topics, student groups,
   model accuracy.
 
+## Verified on the builder machine (Python 3.12.3)
+
+- `venv/bin/python -m pytest -q` → **8 passed** (auth, lessons, full
+  quiz flow, progress, teacher access control, ML metrics).
+- Live server (`python run.py`): `/`, `/login`, `/register`,
+  `/static/style.css` → 200; `/lessons`, `/progress`, `/teacher` → 302
+  to login when logged out, as designed. No errors in the server log.
+- `python train_models.py` on seed data → Logistic Regression accuracy
+  **0.641 on a held-out test set (64 answers)**. That number is what
+  the seed data measures — real answers will move it, and the dashboard
+  always shows what it was measured on.
+
 ## Run it (on any computer)
 
 ```bash
