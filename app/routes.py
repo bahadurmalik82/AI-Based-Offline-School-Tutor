@@ -9,6 +9,7 @@ from flask import (
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .database import get_db
+from .ml import get_engine
 
 bp = Blueprint("main", __name__)
 
@@ -142,16 +143,33 @@ def _progress_row(db, user_id):
 
 
 def _next_question(db, lesson_id, user_id):
-    """Next unanswered question in this lesson (Phase 2: simple order.
-    Phase 3 replaces this with the ML adaptive picker)."""
+    """Next question, picked by the ML engine: the Decision Tree chooses
+    a difficulty from the student's recent accuracy and streak, then we
+    serve an unanswered question at that difficulty (falling back to any
+    unanswered question in the lesson)."""
     answered = session.get("quiz_answered", [])
-    q = db.execute(
+    prog = _progress_row(db, user_id)
+    lesson = db.execute(
+        "SELECT * FROM lessons WHERE id = ?", (lesson_id,)
+    ).fetchone()
+    acc = (
+        prog["total_correct"] / prog["total_answered"]
+        if prog["total_answered"]
+        else 0.5
+    )
+    engine = get_engine(db)
+    want = engine.choose_difficulty(
+        acc, prog["streak"], lesson["level"], lesson["subject"],
+        last_correct=prog["streak"] > 0,
+    )
+    rows = db.execute(
         "SELECT * FROM questions WHERE lesson_id = ? ORDER BY id", (lesson_id,)
     ).fetchall()
-    for row in q:
-        if row["id"] not in answered:
-            return row
-    return None
+    pool = [r for r in rows if r["id"] not in answered]
+    if not pool:
+        return None
+    at_level = [r for r in pool if r["difficulty"] == want]
+    return (at_level or pool)[0]
 
 
 @bp.route("/quiz/<int:lesson_id>")
@@ -219,9 +237,19 @@ def answer(lesson_id):
     answered = session.get("quiz_answered", [])
     answered.append(q["id"])
     session["quiz_answered"] = answered
+    lesson = db.execute(
+        "SELECT * FROM lessons WHERE id = ?", (lesson_id,)
+    ).fetchone()
+    p_next = get_engine(db).predict_next_correct(
+        q["difficulty"],
+        new_correct / new_total,
+        new_streak,
+        min(3, 1 + new_correct // 10),
+        lesson["subject"],
+    )
     return render_template(
         "feedback.html", q=q, choice=choice, is_correct=is_correct,
-        lesson_id=lesson_id, streak=new_streak,
+        lesson_id=lesson_id, streak=new_streak, p_next=p_next,
     )
 
 
