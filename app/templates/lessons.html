@@ -1,18 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Lessons — Offline School Tutor{% endblock %}
 {% block content %}
-<h1>Pick a lesson 📖</h1>
-<p class="muted">Tap a card to read the lesson, then take its quiz.</p>
+<h1>{{ t.pick_lesson }} 📖</h1>
+<p class="muted long-text">Tap a card to read the lesson, then take its quiz.</p>
+<p><a class="btn btn-small" href="{{ url_for('main.practice') }}">✏️ {{ t.practice }}</a></p>
 {% for subject, items in by_subject.items() %}
-  <h2>{{ {"Maths": "🔢 Maths", "English": "🔤 English", "Science": "🔬 Science"}[subject] }}</h2>
+  <h2>{{ subject_icons.get(subject, '📚') }} {{ subject }}</h2>
   <div class="grid">
     {% for l in items %}
     <a href="{{ url_for('main.lesson', lesson_id=l.id) }}" style="text-decoration:none;color:inherit">
       <div class="card glass">
-        <span class="badge">Level {{ l.level }}</span>
+        <span class="badge">Class {{ l.level }}</span>
         <h3>{{ l.title }}</h3>
         <p class="urdu">{{ l.title_urdu }}</p>
-        <p>{{ l.body[:90] }}…</p>
+        <p class="long-text">{{ l.body[:90] }}…</p>
       </div>
     </a>
     {% endfor %}

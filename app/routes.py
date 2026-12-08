@@ -9,9 +9,43 @@ from flask import (
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .database import get_db
+from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .ml import get_engine
 
 bp = Blueprint("main", __name__)
+
+
+@bp.context_processor
+def inject_ui():
+    lang = session.get("lang", "en")
+    return {
+        "t": get_labels(lang),
+        "lang": lang,
+        "lang_names": LANG_NAMES,
+        "subject_icons": SUBJECT_ICONS,
+        "subject_blurbs": SUBJECT_BLURBS,
+        "all_subjects": SUBJECTS,
+        "simple_mode": session.get("simple_mode", False),
+    }
+
+
+@bp.route("/lang/<code>")
+def set_lang(code):
+    if code in LANG_NAMES:
+        session["lang"] = code
+    return redirect(request.referrer or url_for("main.home"))
+
+
+@bp.route("/practice")
+@login_required
+def practice():
+    return render_template("practice.html")
+
+
+@bp.route("/simple")
+def toggle_simple():
+    session["simple_mode"] = not session.get("simple_mode", False)
+    return redirect(request.referrer or url_for("main.home"))
 
 
 def login_required(view):
@@ -68,6 +102,7 @@ def register():
             session["user_id"] = cur.lastrowid
             session["username"] = username
             session["role"] = "student"
+            session["grade"] = grade
             flash(f"Welcome, {full_name}! Pick a lesson to start. 🎉")
             return redirect(url_for("main.lessons"))
     return render_template("register.html")
@@ -85,6 +120,7 @@ def login():
             session["user_id"] = user["id"]
             session["username"] = user["username"]
             session["role"] = user["role"]
+            session["grade"] = user["grade"]
             flash(f"Welcome back, {user['full_name']}!")
             return redirect(
                 url_for("main.teacher" if user["role"] == "teacher" else "main.lessons")

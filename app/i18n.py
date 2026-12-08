@@ -1,0 +1,77 @@
+"""Offline UI labels (English / Urdu / Sindhi) and subject icons.
+
+Session-based: the chosen language lives in ``session['lang']`` and the
+labels dict is injected into every template by a context processor in
+routes.py. Sindhi labels are in Sindhi (Arabic) script.
+"""
+
+SUBJECTS = [
+    "Maths", "English", "Science", "Urdu", "Sindhi",
+    "Islamiat", "Social Studies", "Computer", "Life Skills",
+]
+
+SUBJECT_ICONS = {
+    "Maths": "🔢", "English": "🔤", "Science": "🔬", "Urdu": "📖",
+    "Sindhi": "📜", "Islamiat": "🕌", "Social Studies": "🌍",
+    "Computer": "💻", "Life Skills": "🌱",
+}
+
+SUBJECT_BLURBS = {
+    "Maths": "Counting, adding, subtracting, multiplying, fractions and decimals — step by step.",
+    "English": "Letters, words, simple sentences, reading and essays — in easy English.",
+    "Science": "Living things, water, air, plants and the human body — see how the world works.",
+    "Urdu": "Urdu letters, words, sentences, stories and grammar — read and write Urdu well.",
+    "Sindhi": "Sindhi letters, words, numbers, sentences and reading — our own language.",
+    "Islamiat": "Five pillars, wudu and salah, good manners, prophets and the Holy Quran.",
+    "Social Studies": "Family, village and town, Pakistan, maps, weather and good citizens.",
+    "Computer": "What a computer is, keyboard and mouse, safety, files and the internet.",
+    "Life Skills": "Clean hands, healthy food, road safety, money and helping others.",
+}
+
+LABELS = {
+    "en": {
+        "home": "Home", "lessons": "Lessons", "progress": "My Progress",
+        "teacher": "Teacher Dashboard", "login": "Login", "logout": "Logout",
+        "join": "Join free", "start": "Start learning — it's free",
+        "continue": "Continue learning", "have_account": "I already have an account",
+        "practice": "Writing Practice", "exam": "Exam",
+        "certificates": "Certificates", "simple": "Simple mode",
+        "day": "🌙 Night", "hero_title": "Learn at your own pace — even without internet",
+        "hero_sub": "Simple lessons and quizzes in Maths, English, Science, Urdu, Sindhi and more for village school students in Sindh.",
+        "smart": "Smart practice",
+        "smart_blurb": "The tutor watches how you answer and picks the next question at the right level for you — easy when you struggle, harder when you shine.",
+        "pick_lesson": "Pick a lesson",
+    },
+    "ur": {
+        "home": "ہوم", "lessons": "اسباق", "progress": "میری پیش رفت",
+        "teacher": "استاد ڈیش بورڈ", "login": "لاگ ان", "logout": "لاگ آؤٹ",
+        "join": "مفت شامل ہوں", "start": "سیکھنا شروع کریں — مفت ہے",
+        "continue": "سیکھنا جاری رکھیں", "have_account": "میرا اکاؤنٹ پہلے سے ہے",
+        "practice": "لکھنے کی مشق", "exam": "امتحان",
+        "certificates": "سرٹیفکیٹ", "simple": "آسان موڈ",
+        "day": "🌙 رات", "hero_title": "اپنی رفتار سے سیکھیں — بغیر انٹرنیٹ کے",
+        "hero_sub": "سندھ کے دیہی اسکول کے بچوں کے لیے ریاضی، انگریزی، سائنس، اردو، سندھی اور مزید آسان اسباق اور سوالات۔",
+        "smart": "ذہین مشق",
+        "smart_blurb": "ٹیوٹر دیکھتا ہے آپ کیسے جواب دیتے ہیں اور اگلا سوال آپ کی سطح کے مطابق چنتا ہے۔",
+        "pick_lesson": "سبق چنیں",
+    },
+    "sd": {
+        "home": "گهر", "lessons": "سبق", "progress": "منهنجي ترقي",
+        "teacher": "استاد ڊيش بورڊ", "login": "لاگ ان", "logout": "لاگ آؤٽ",
+        "join": "مفت شامل ٿيو", "start": "سکڻ شروع ڪريو — مفت آهي",
+        "continue": "سکڻ جاري رکو", "have_account": "منهنجو اڪائونٽ اڳي ئي آهي",
+        "practice": "لکڻ جي مشق", "exam": "امتحان",
+        "certificates": "سرٽيفڪيٽ", "simple": "سادو موڊ",
+        "day": "🌙 رات", "hero_title": "پنهنجي رفتار سان سکو — انٽرنيٽ کان سواءِ به",
+        "hero_sub": "سنڌ جي ڳوٺاڻن اسڪولن جي شاگردن لاءِ رياضي، انگريزي، سائنس، اردو، سنڌي ۽ ٻين جا سادا سبق ۽ سوال.",
+        "smart": "سمجهدار مشق",
+        "smart_blurb": "ٽيوٽر ڏسندو آهي ته توهان ڪيئن جواب ڏيو ٿا ۽ ايندڙ سوال توهان جي سطح مطابق چونڊيندو آهي.",
+        "pick_lesson": "سبق چونڊيو",
+    },
+}
+
+LANG_NAMES = {"en": "English", "ur": "اردو", "sd": "سنڌي"}
+
+
+def get_labels(code):
+    return LABELS.get(code, LABELS["en"])
