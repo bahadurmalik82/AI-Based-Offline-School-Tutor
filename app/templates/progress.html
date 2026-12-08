@@ -10,6 +10,42 @@
   <div class="stat glass"><div class="num">Level {{ prog.level }}</div><div class="lbl">Your level</div></div>
 </div>
 <div class="panel glass">
+  <h2>🏅 My badges</h2>
+  {% for b in badges %}
+    <span class="badge badge-gold" style="font-size:1rem;margin:2px">🏅 {{ b.badge }}</span>
+  {% else %}
+    <p class="muted">No badges yet — finish a lesson, get a perfect quiz, or keep a 7-day streak to earn one!</p>
+  {% endfor %}
+</div>
+<div class="panel glass">
+  <h2>📚 Daily revision — revise these first</h2>
+  {% if weak_topics %}
+    <p class="muted">Your weakest subjects (lowest accuracy first):</p>
+    {% for row in weak_topics %}
+      {% set pct = (100 * row.c / row.n) | int %}
+      <p>⚠️ <b>{{ row.subject }}</b> — {{ row.c }}/{{ row.n }} correct ({{ pct }}%)</p>
+    {% endfor %}
+  {% else %}
+    <p class="muted">No quiz answers yet — take a quiz and your weak topics will show up here!</p>
+  {% endif %}
+  {% if wrong_recent %}
+    <p class="muted">Questions you got wrong most recently — tap to re-read the lesson:</p>
+    {% for w in wrong_recent %}
+      <p>❌ {{ w.question }} — <a href="{{ url_for('main.lesson', lesson_id=w.lesson_id) }}">Revise: {{ w.title }} ({{ w.subject }}) →</a></p>
+    {% endfor %}
+  {% endif %}
+</div>
+<div class="panel glass">
+  <h2>📝 Exams &amp; certificates</h2>
+  <p><a class="btn btn-gold" href="{{ url_for('main.exam', grade=grade) }}">📝 Take my Class {{ grade }} exam</a></p>
+  {% for e in exams %}
+    <p>Class {{ e.grade }} exam: {{ e.correct }}/{{ e.total }} ({{ e.pct }}%) — {{ e.taken_at[:10] }}
+    {% if e.pct >= 60 %}<a href="{{ url_for('main.certificate', grade=e.grade) }}">🏅 Certificate →</a>{% endif %}</p>
+  {% else %}
+    <p class="muted">No exams taken yet. Pass an exam with 60% or more to earn a printable certificate.</p>
+  {% endfor %}
+</div>
+<div class="panel glass">
   <h2>How correct are you?</h2>
   <div class="bar-wrap"><div class="bar bar-good" data-w="{{ accuracy }}"></div></div>
   {% for row in per_subject %}
@@ -19,7 +55,8 @@
   {% else %}
     <p class="muted">No quiz answers yet — take a quiz and your bars will fill up here!</p>
   {% endfor %}
-  <p><a class="btn" href="{{ url_for('main.lessons') }}">Keep learning →</a></p>
+  <p><a class="btn" href="{{ url_for('main.lessons') }}">Keep learning →</a>
+  <a class="btn btn-ghost" href="{{ url_for('main.practice') }}">✏️ Writing practice</a></p>
 </div>
 <script>
   // Animate the bars after the page loads (no external JS needed).

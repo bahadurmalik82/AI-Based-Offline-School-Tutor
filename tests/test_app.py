@@ -56,11 +56,14 @@ def test_home_and_auth_pages_load(client):
 def test_seed_data_counts(client):
     _, db_path = client
     db = sqlite3.connect(db_path)
-    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 9
-    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 36
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 45
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 180
     assert db.execute(
         "SELECT COUNT(*) FROM answers WHERE is_synthetic = 1"
     ).fetchone()[0] == 320
+    assert db.execute(
+        "SELECT COUNT(DISTINCT subject) FROM lessons"
+    ).fetchone()[0] == 9
 
 
 def test_register_login_and_lessons(client):
@@ -124,6 +127,172 @@ def test_ml_engine_measures_honestly(client):
     groups = engine.group_students(db)
     assert groups
     assert set(groups.values()) <= {"Beginner", "Developing", "Strong"}
+
+
+def _answer_lesson_correctly(client, db_path, lesson_id=1):
+    """Answer every question in a lesson correctly (looked up in the DB)."""
+    db = sqlite3.connect(db_path)
+    db.row_factory = sqlite3.Row
+    for _ in range(4):
+        r = client.get(f"/quiz/{lesson_id}")
+        assert r.status_code == 200
+        m = re.search(r'name="question_id" value="(\d+)"', r.data.decode())
+        assert m, "quiz page must show a question"
+        qid = int(m.group(1))
+        correct = db.execute(
+            "SELECT correct FROM questions WHERE id = ?", (qid,)
+        ).fetchone()["correct"]
+        r = client.post(
+            f"/quiz/{lesson_id}/answer",
+            data={"question_id": qid, "choice": correct},
+            follow_redirects=True,
+        )
+        assert r.status_code == 200
+    db.close()
+
+
+def _take_exam(client, db_path, grade=5):
+    """Start the exam, answer all 10 correctly, return the result page."""
+    r = client.get(f"/exam/{grade}")
+    assert r.status_code == 200
+    qids = list(dict.fromkeys(re.findall(r'name="q_(\d+)"', r.data.decode())))
+    assert len(qids) == 10, "exam must have 10 questions"
+    db = sqlite3.connect(db_path)
+    db.row_factory = sqlite3.Row
+    data = {}
+    for qid in qids:
+        data[f"q_{qid}"] = db.execute(
+            "SELECT correct FROM questions WHERE id = ?", (int(qid),)
+        ).fetchone()["correct"]
+    db.close()
+    r = client.post(f"/exam/{grade}", data=data, follow_redirects=True)
+    assert r.status_code == 200
+    return r
+
+
+def test_all_nine_subjects_listed(client):
+    c, _ = client
+    _register(c)
+    r = c.get("/lessons")
+    assert r.status_code == 200
+    body = r.data.decode()
+    for subject in ["Maths", "English", "Science", "Urdu", "Sindhi",
+                    "Islamiat", "Social Studies", "Computer", "Life Skills"]:
+        assert subject in body
+    r = c.get("/")
+    for subject in ["Maths", "Urdu", "Sindhi", "Computer", "Life Skills"]:
+        assert subject in r.data.decode()
+
+
+def test_exam_flow_and_result_stored(client):
+    c, db_path = client
+    _register(c)
+    r = _take_exam(c, db_path, grade=5)
+    assert b"10 / 10" in r.data and b"100%" in r.data
+    db = sqlite3.connect(db_path)
+    row = db.execute(
+        "SELECT grade, total, correct, pct FROM exam_results"
+    ).fetchone()
+    assert row == (5, 10, 10, 100.0)
+    assert c.get("/exam/9").status_code == 302  # invalid grade
+
+
+def test_badge_awarded_on_perfect_quiz(client):
+    c, db_path = client
+    _register(c)
+    _answer_lesson_correctly(c, db_path, lesson_id=1)
+    r = c.get("/progress")
+    assert b"Perfect Quiz" in r.data and b"First Lesson" in r.data
+    db = sqlite3.connect(db_path)
+    badges = [row[0] for row in db.execute(
+        "SELECT badge FROM badges").fetchall()]
+    assert "Perfect Quiz" in badges and "First Lesson" in badges
+
+
+def test_certificate_after_passed_exam(client):
+    c, db_path = client
+    _register(c)
+    assert c.get("/certificate/5").status_code == 302  # not eligible yet
+    _take_exam(c, db_path, grade=5)
+    r = c.get("/certificate/5")
+    assert r.status_code == 200
+    assert b"Certificate of Achievement" in r.data
+    assert b"Ayesha Khan" in r.data
+
+
+def test_revision_section_on_progress(client):
+    c, _ = client
+    _register(c)
+    _answer_all(c, lesson_id=1)  # always "B": 3 right, 1 wrong
+    r = c.get("/progress")
+    body = r.data.decode()
+    assert "Daily revision" in body and "Revise" in body
+    assert "Maths" in body  # weakest subject shown
+
+
+def test_language_switch_changes_nav(client):
+    c, _ = client
+    _register(c)
+    r = c.get("/lang/ur", follow_redirects=True)
+    assert "اسباق" in r.data.decode()  # Lessons in Urdu
+    r = c.get("/lang/sd", follow_redirects=True)
+    assert "سبق" in r.data.decode()  # Lessons in Sindhi
+    r = c.get("/lang/en", follow_redirects=True)
+    assert b"Lessons" in r.data
+
+
+def test_practice_page_loads(client):
+    c, _ = client
+    assert c.get("/practice").status_code == 302  # login required
+    _register(c)
+    r = c.get("/practice")
+    assert r.status_code == 200
+    assert b"Writing practice" in r.data
+    assert b"trace-canvas" in r.data and b"Clear" in r.data
+
+
+def test_report_is_teacher_only(client):
+    c, db_path = client
+    _register(c)
+    db = sqlite3.connect(db_path)
+    student_id = db.execute(
+        "SELECT id FROM users WHERE username = 'ayesha'"
+    ).fetchone()[0]
+    db.close()
+    assert c.get(f"/report/{student_id}").status_code == 302  # student blocked
+    c.get("/logout")
+    c.post("/login", data={"username": "teacher", "password": "teacher123"},
+           follow_redirects=True)
+    r = c.get(f"/report/{student_id}")
+    assert r.status_code == 200
+    assert b"Ayesha Khan" in r.data and b"Per-subject accuracy" in r.data
+
+
+def test_ml_engine_new_subjects(client):
+    _, db_path = client
+    db = sqlite3.connect(db_path)
+    db.row_factory = sqlite3.Row
+    from app.ml import SUBJECTS
+
+    assert len(SUBJECTS) == 9
+    assert set(SUBJECTS) == {"Maths", "English", "Science", "Urdu", "Sindhi",
+                             "Islamiat", "Social Studies", "Computer",
+                             "Life Skills"}
+    engine = Engine()
+    metrics = engine.train(db)
+    assert metrics["n_answers"] == 320 and metrics["accuracy"] is not None
+    for subject in SUBJECTS:
+        p = engine.predict_next_correct(1, 0.6, 2, 1, subject)
+        assert p is not None and 0.0 <= p <= 1.0
+    assert engine.choose_difficulty(0.6, 2, 1, "Urdu", True) in (1, 2, 3)
+    assert engine.group_students(db)
+
+
+def test_lesson_read_aloud_button(client):
+    c, _ = client
+    _register(c)
+    r = c.get("/lesson/1")
+    assert b"Listen" in r.data and b"speechSynthesis" in r.data
 
 
 def test_wrong_password_rejected(client):

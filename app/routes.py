@@ -379,8 +379,36 @@ def progress():
         if prog["total_answered"]
         else 0
     )
+    # Daily revision: weakest subjects first, plus the questions most
+    # recently answered wrong, each linked back to its lesson.
+    weak_topics = sorted(
+        per_subject,
+        key=lambda r: (r["c"] / r["n"] if r["n"] else 1),
+    )
+    wrong_recent = db.execute(
+        "SELECT q.question, l.id AS lesson_id, l.title, l.subject"
+        " FROM answers a JOIN questions q ON q.id = a.question_id"
+        " JOIN lessons l ON l.id = q.lesson_id"
+        " WHERE a.user_id = ? AND a.is_synthetic = 0 AND a.correct = 0"
+        " ORDER BY a.id DESC LIMIT 5",
+        (user_id,),
+    ).fetchall()
+    badges = db.execute(
+        "SELECT badge, awarded_at FROM badges WHERE user_id = ? ORDER BY awarded_at",
+        (user_id,),
+    ).fetchall()
+    exams = db.execute(
+        "SELECT grade, total, correct, pct, taken_at FROM exam_results"
+        " WHERE user_id = ? ORDER BY taken_at DESC",
+        (user_id,),
+    ).fetchall()
+    user = db.execute(
+        "SELECT grade FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
     return render_template(
-        "progress.html", prog=prog, per_subject=per_subject, accuracy=accuracy
+        "progress.html", prog=prog, per_subject=per_subject, accuracy=accuracy,
+        weak_topics=weak_topics, wrong_recent=wrong_recent, badges=badges,
+        exams=exams, grade=user["grade"],
     )
 
 
