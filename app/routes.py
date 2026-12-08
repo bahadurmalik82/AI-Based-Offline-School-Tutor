@@ -36,12 +36,6 @@ def set_lang(code):
     return redirect(request.referrer or url_for("main.home"))
 
 
-@bp.route("/practice")
-@login_required
-def practice():
-    return render_template("practice.html")
-
-
 @bp.route("/simple")
 def toggle_simple():
     session["simple_mode"] = not session.get("simple_mode", False)
@@ -134,6 +128,12 @@ def logout():
     session.clear()
     flash("Logged out. See you soon!")
     return redirect(url_for("main.home"))
+
+
+@bp.route("/practice")
+@login_required
+def practice():
+    return render_template("practice.html")
 
 
 @bp.route("/lessons")

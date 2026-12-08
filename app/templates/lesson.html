@@ -2,13 +2,75 @@
 {% block title %}{{ lesson.title }} — Offline School Tutor{% endblock %}
 {% block content %}
 <div class="panel glass">
-  <span class="badge">{{ lesson.subject }} · Level {{ lesson.level }}</span>
+  <span class="badge">{{ lesson.subject }} · Class {{ lesson.level }}</span>
   <h1>{{ lesson.title }}</h1>
   <p class="urdu">{{ lesson.title_urdu }}</p>
-  {% for para in lesson.body.split('\n\n') %}
-  <p style="font-size:1.1rem;line-height:1.7">{{ para }}</p>
-  {% endfor %}
+  <p>
+    <button class="btn btn-small btn-gold" type="button" id="listen-btn" onclick="readAloud()">🔊 Listen</button>
+    <button class="btn btn-small btn-ghost" type="button" id="stop-btn" onclick="stopAloud()" style="display:none">⏹ Stop</button>
+    <button class="btn btn-small btn-ghost" type="button" onclick="showBody('en')">English</button>
+    <button class="btn btn-small btn-ghost" type="button" onclick="showBody('ur')">اردو</button>
+    <span id="listen-msg" class="muted"></span>
+  </p>
+  <div id="body-en">
+    {% for para in lesson.body.split('\n\n') %}
+    {% if not para.startswith('Urdu:') and not para.startswith('Sindhi:') %}
+    <p class="long-text" style="font-size:1.1rem;line-height:1.7">{{ para }}</p>
+    {% endif %}
+    {% endfor %}
+  </div>
+  <div id="body-ur" style="display:none">
+    {% for para in lesson.body.split('\n\n') %}
+    {% if para.startswith('Urdu:') or para.startswith('Sindhi:') %}
+    <p class="urdu" style="font-size:1.25rem;line-height:1.9">{{ para }}</p>
+    {% endif %}
+    {% endfor %}
+    <p class="muted">This lesson's second-language line is shown above. The full lesson is in English — tap English to read it.</p>
+  </div>
   <p><a class="btn" href="{{ url_for('main.quiz', lesson_id=lesson.id) }}">Take the quiz ({{ n_q }} questions) →</a>
   <a class="btn btn-ghost" href="{{ url_for('main.lessons') }}">← All lessons</a></p>
 </div>
+<script>
+  // Read-aloud: built-in browser speech (speechSynthesis). No internet,
+  // no external service. Picks a matching voice when one exists.
+  var lessonText = {{ lesson.body|tojson }};
+  var lessonLang = {{ ('ur' if lesson.subject in ('Urdu', 'Islamiat') else 'sd' if lesson.subject == 'Sindhi' else 'en')|tojson }};
+  function showBody(which) {
+    document.getElementById('body-en').style.display = which === 'en' ? '' : 'none';
+    document.getElementById('body-ur').style.display = which === 'ur' ? '' : 'none';
+  }
+  function readAloud() {
+    var msg = document.getElementById('listen-msg');
+    if (!('speechSynthesis' in window)) {
+      msg.textContent = 'Sorry — read-aloud is not available in this browser. Please read the lesson on screen.';
+      return;
+    }
+    var synth = window.speechSynthesis;
+    synth.cancel();
+    var text = lessonText.replace(/^(Urdu|Sindhi):\s*/gm, '');
+    var u = new SpeechSynthesisUtterance(text);
+    var want = lessonLang === 'ur' ? 'ur' : lessonLang === 'sd' ? 'sd' : 'en';
+    var voices = synth.getVoices();
+    var voice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf(want) === 0; })
+      || voices.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf('en') === 0; });
+    if (voice) u.voice = voice;
+    u.lang = voice ? voice.lang : (want === 'en' ? 'en-GB' : want === 'ur' ? 'ur-PK' : 'en-GB');
+    u.rate = 0.9;
+    u.onend = function () { document.getElementById('stop-btn').style.display = 'none'; };
+    u.onerror = function () {
+      msg.textContent = 'Sorry — the voice could not play. Please read the lesson on screen.';
+      document.getElementById('stop-btn').style.display = 'none';
+    };
+    if (!voice) msg.textContent = 'No matching voice found on this device — trying the default voice.';
+    else msg.textContent = '';
+    document.getElementById('stop-btn').style.display = '';
+    synth.speak(u);
+  }
+  function stopAloud() {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    document.getElementById('stop-btn').style.display = 'none';
+  }
+  // Some browsers load voices a moment after the page opens.
+  if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+</script>
 {% endblock %}
