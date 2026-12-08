@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Offline School Tutor{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="bg-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span></div>
+<header class="topbar glass">
+  <a class="brand" href="{{ url_for('main.home') }}">📚 <span>Offline School Tutor</span></a>
+  <nav>
+    <a href="{{ url_for('main.home') }}">Home</a>
+    {% if session.get('user_id') %}
+      <a href="{{ url_for('main.lessons') }}">Lessons</a>
+      <a href="{{ url_for('main.progress') }}">My Progress</a>
+      {% if session.get('role') == 'teacher' %}
+      <a href="{{ url_for('main.teacher') }}">Teacher Dashboard</a>
+      {% endif %}
+      <a href="{{ url_for('main.logout') }}">Logout ({{ session.get('username') }})</a>
+    {% else %}
+      <a href="{{ url_for('main.login') }}">Login</a>
+      <a class="btn btn-small" href="{{ url_for('main.register') }}">Join free</a>
+    {% endif %}
+  </nav>
+</header>
+<main class="container">
+  {% with messages = get_flashed_messages() %}
+    {% if messages %}
+      {% for m in messages %}<div class="flash glass">{{ m }}</div>{% endfor %}
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="footer">Works fully offline — no internet needed. All data stays on this computer.</footer>
+</body>
+</html>

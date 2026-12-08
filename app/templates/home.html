@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero glass">
+  <h1>Learn at your own pace — even without internet 🌾</h1>
+  <p>Simple lessons and quizzes in Maths, English and Science for village school students in Sindh.</p>
+  <p class="urdu">بغیر انٹرنیٹ کے سیکھیں — آسان سبق اور سوالات</p>
+  {% if session.get('user_id') %}
+    <p><a class="btn" href="{{ url_for('main.lessons') }}">Continue learning →</a></p>
+  {% else %}
+    <p><a class="btn" href="{{ url_for('main.register') }}">Start learning — it's free</a>
+    <a class="btn btn-ghost" href="{{ url_for('main.login') }}">I already have an account</a></p>
+  {% endif %}
+</section>
+<section class="grid">
+  <div class="card glass"><div class="emoji">🔢</div><h2>Maths</h2><p>Counting, adding, subtracting, multiplying and fractions — step by step.</p></div>
+  <div class="card glass"><div class="emoji">🔤</div><h2>English</h2><p>Letters, words, simple sentences and reading — in easy English.</p></div>
+  <div class="card glass"><div class="emoji">🔬</div><h2>Science</h2><p>Living things, water, air and the sky above us — see how the world works.</p></div>
+  <div class="card glass"><div class="emoji">🤖</div><h2>Smart practice</h2><p>The tutor watches how you answer and picks the next question at the right level for you — easy when you struggle, harder when you shine.</p></div>
+</section>
+{% endblock %}
