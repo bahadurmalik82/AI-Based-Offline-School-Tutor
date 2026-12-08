@@ -25,7 +25,10 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-SUBJECTS = {"Maths": 0, "English": 1, "Science": 2}
+SUBJECTS = {
+    "Maths": 0, "English": 1, "Science": 2, "Urdu": 3, "Sindhi": 4,
+    "Islamiat": 5, "Social Studies": 6, "Computer": 7, "Life Skills": 8,
+}
 
 
 def _features(row):

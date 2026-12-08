@@ -231,7 +231,7 @@ def answer(lesson_id):
         "UPDATE progress SET total_answered=?, total_correct=?, streak=?,"
         " best_streak=MAX(best_streak, ?), level=?, stars=? WHERE user_id=?",
         (new_total, new_correct, new_streak, new_streak,
-         min(3, 1 + new_correct // 10), new_correct // 5, user_id),
+         min(5, 1 + new_correct // 10), new_correct // 5, user_id),
     )
     db.commit()
     answered = session.get("quiz_answered", [])
@@ -244,7 +244,7 @@ def answer(lesson_id):
         q["difficulty"],
         new_correct / new_total,
         new_streak,
-        min(3, 1 + new_correct // 10),
+        min(5, 1 + new_correct // 10),
         lesson["subject"],
     )
     return render_template(

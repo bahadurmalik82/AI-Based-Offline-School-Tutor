@@ -1,4 +1,4 @@
-"""Seed data: demo teacher, 9 lessons, 36 quiz questions, and clearly
+"""Seed data: demo teacher, 45 lessons, 180 quiz questions, and clearly
 marked synthetic practice answers (40 made-up students) so the ML models
 have something to learn from on first run. Real student answers replace
 them over time; the dashboard always shows how many answers are real.
@@ -6,6 +6,8 @@ them over time; the dashboard always shows how many answers are real.
 import random
 
 from werkzeug.security import generate_password_hash
+
+from .curriculum import NEW_LESSONS, NEW_QUESTIONS
 
 # One precomputed hash for all synthetic seed users (password "seed") —
 # hashing 40 users one by one made first startup take ~12 seconds.
@@ -123,13 +125,15 @@ def seed_all(db):
 
     if db.execute("SELECT COUNT(*) c FROM lessons").fetchone()["c"] == 0:
         lesson_ids = []
-        for i, (subject, level, title, urdu, body) in enumerate(LESSONS):
+        all_lessons = list(LESSONS) + list(NEW_LESSONS)
+        for i, (subject, level, title, urdu, body) in enumerate(all_lessons):
             cur = db.execute(
                 "INSERT INTO lessons (subject, level, title, title_urdu, body, sort_order)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
                 (subject, level, title, urdu, body, i),
             )
             lesson_ids.append(cur.lastrowid)
+        title_to_id = {l[2]: lid for l, lid in zip(all_lessons, lesson_ids)}
         for li, diff, q, opts, correct, expl in QUESTIONS:
             lesson_id = lesson_ids[li - 1]
             subject = LESSONS[li - 1][0]
@@ -140,6 +144,17 @@ def seed_all(db):
                 (lesson_id, subject, diff, q, opts[0], opts[1], opts[2], opts[3],
                  correct, expl),
             )
+        for title, qs in NEW_QUESTIONS.items():
+            lesson_id = title_to_id[title]
+            subject = next(l[0] for l in NEW_LESSONS if l[2] == title)
+            for diff, q, opts, correct, expl in qs:
+                db.execute(
+                    "INSERT INTO questions (lesson_id, subject, difficulty, question,"
+                    " option_a, option_b, option_c, option_d, correct, explanation)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (lesson_id, subject, diff, q, opts[0], opts[1], opts[2], opts[3],
+                     correct, expl),
+                )
         _seed_synthetic_answers(db)
     db.commit()
 
