@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}My Progress — Offline School Tutor{% endblock %}
+{% block content %}
+<h1>My progress ⭐</h1>
+<div class="stat-row">
+  <div class="stat glass"><div class="num">{{ accuracy }}%</div><div class="lbl">Correct answers</div></div>
+  <div class="stat glass"><div class="num">{{ prog.total_answered }}</div><div class="lbl">Questions answered</div></div>
+  <div class="stat glass"><div class="num">🔥 {{ prog.streak }}</div><div class="lbl">Current streak</div></div>
+  <div class="stat glass"><div class="num">⭐ {{ prog.stars }}</div><div class="lbl">Stars earned</div></div>
+  <div class="stat glass"><div class="num">Level {{ prog.level }}</div><div class="lbl">Your level</div></div>
+</div>
+<div class="panel glass">
+  <h2>How correct are you?</h2>
+  <div class="bar-wrap"><div class="bar bar-good" data-w="{{ accuracy }}"></div></div>
+  {% for row in per_subject %}
+    {% set pct = (100 * row.c / row.n) | int %}
+    <p><b>{{ row.subject }}</b> — {{ row.c }}/{{ row.n }} correct ({{ pct }}%)</p>
+    <div class="bar-wrap"><div class="bar" data-w="{{ pct }}"></div></div>
+  {% else %}
+    <p class="muted">No quiz answers yet — take a quiz and your bars will fill up here!</p>
+  {% endfor %}
+  <p><a class="btn" href="{{ url_for('main.lessons') }}">Keep learning →</a></p>
+</div>
+<script>
+  // Animate the bars after the page loads (no external JS needed).
+  window.addEventListener('load', function () {
+    document.querySelectorAll('.bar[data-w]').forEach(function (b) {
+      b.style.width = b.getAttribute('data-w') + '%';
+    });
+  });
+</script>
+{% endblock %}

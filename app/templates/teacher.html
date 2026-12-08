@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Teacher Dashboard — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass">
+  <h1>Teacher dashboard 👩‍🏫</h1>
+  {% if stats is none %}
+  <p>The full dashboard — class progress, weak topics, student groups and model accuracy — arrives in Phase 4.</p>
+  {% endif %}
+</div>
+{% endblock %}

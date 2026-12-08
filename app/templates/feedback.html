@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Answer — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass" style="text-align:center">
+  {% if is_correct %}
+    <div style="font-size:3rem">🎉</div>
+    <h1 style="color:var(--good)">Correct! Well done!</h1>
+    <p>Streak: <b>{{ streak }} in a row</b> 🔥</p>
+  {% else %}
+    <div style="font-size:3rem">💪</div>
+    <h1 style="color:var(--bad)">Not quite — keep going!</h1>
+    <p>You picked <b>{{ choice }}</b>. The right answer is <b>{{ q.correct }}</b>.</p>
+  {% endif %}
+  <p style="font-size:1.1rem">{{ q.explanation }}</p>
+  <p><a class="btn" href="{{ url_for('main.quiz', lesson_id=lesson_id) }}">Next question →</a>
+  <a class="btn btn-ghost" href="{{ url_for('main.progress') }}">My progress</a></p>
+</div>
+{% endblock %}
