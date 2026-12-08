@@ -1,0 +1,14 @@
+# Render free-tier deploy for the Offline School Tutor.
+# No secret keys, no paid database service: the app uses its local
+# SQLite file (instance/tutor.db), which is fine for a demo. Note that
+# on Render's free tier the disk is ephemeral — the database resets
+# when the service restarts or sleeps, so demo accounts and progress
+# do not persist. The real version for village students is the offline
+# laptop version (python run.py -> http://127.0.0.1:5000).
+services:
+  - type: web
+    name: ai-based-offline-school-tutor
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python run.py

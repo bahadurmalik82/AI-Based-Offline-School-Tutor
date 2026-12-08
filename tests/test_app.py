@@ -376,3 +376,94 @@ def test_picture_quiz_answer_counts_toward_progress(client):
     r = c.get("/progress")
     assert "Picture quiz correct" in r.data.decode()
     db.close()
+
+
+# --- Phase 12: story mode ---
+
+def test_stories_data_complete():
+    from app.stories import BY_SLUG, STORIES
+
+    assert len(STORIES) == 5
+    assert sorted(s["grade"] for s in STORIES) == [1, 2, 3, 4, 5]
+    for s in STORIES:
+        assert s["slug"] and s["title"] and s["title_urdu"]
+        assert s["moral"] and s["urdu_line"] and s["sindhi_line"]
+        assert len(s["paragraphs"]) >= 3
+        assert len(s["questions"]) == 3
+        for q in s["questions"]:
+            assert len(q["options"]) == 4
+            assert q["correct"] in "ABCD"
+            assert q["explanation"]
+        assert "http" not in " ".join(s["paragraphs"])  # offline: no links
+    assert len(BY_SLUG) == 5
+
+
+def test_story_pages_load(client):
+    c, _ = client
+    assert c.get("/stories").status_code == 302  # login required
+    _register(c)
+    r = c.get("/stories")
+    assert r.status_code == 200
+    body = r.data.decode()
+    for title in ["Ali and the Lost Goat", "Sara and the Clean Well",
+                  "Bilal and the Broken Bridge", "Meena and the Little Seed",
+                  "Ayesha and the Village Library"]:
+        assert title in body
+    r = c.get("/story/meena-and-the-little-seed")
+    assert r.status_code == 200
+    body = r.data.decode()
+    assert "Meena" in body and "Listen" in body and "speechSynthesis" in body
+    assert body.count('type="radio"') == 12  # 3 questions x 4 options
+    assert c.get("/story/no-such-story").status_code == 302  # bad slug
+
+
+def _answer_story(client, slug, correct=True):
+    """Answer a story's 3 questions; return the feedback page body."""
+    from app.stories import BY_SLUG
+    story = BY_SLUG[slug]
+    data = {}
+    for i, q in enumerate(story["questions"]):
+        letters = ["A", "B", "C", "D"]
+        if correct:
+            data[f"q_{i}"] = q["correct"]
+        else:
+            data[f"q_{i}"] = next(l for l in letters if l != q["correct"])
+    r = client.post(f"/story/{slug}/answer", data=data, follow_redirects=True)
+    assert r.status_code == 200
+    return r.data.decode()
+
+
+def test_story_quiz_counts_toward_progress_and_badge(client):
+    c, db_path = client
+    _register(c)
+    body = _answer_story(c, "ali-and-the-lost-goat", correct=True)
+    assert "3/3" in body and "Story Reader" in body
+    body = _answer_story(c, "sara-and-the-clean-well", correct=False)
+    assert "0/3" in body
+    db = sqlite3.connect(db_path)
+    row = db.execute(
+        "SELECT total_answered, total_correct FROM progress"
+        " WHERE user_id = (SELECT id FROM users WHERE username = 'ayesha')"
+    ).fetchone()
+    assert row == (6, 3)  # story answers count like quiz answers
+    rows = db.execute(
+        "SELECT COUNT(*), SUM(correct) FROM story_answers"
+    ).fetchone()
+    assert rows == (6, 3)
+    badges = [r[0] for r in db.execute("SELECT badge FROM badges").fetchall()]
+    assert "Story Reader" in badges
+    db.close()
+    r = c.get("/progress")
+    body = r.data.decode()
+    assert "Story quiz correct" in body and "Story Reader" in body
+    r = c.get("/")
+    assert "Stories" in r.data.decode()
+
+
+def test_story_quiz_needs_all_answers(client):
+    c, _ = client
+    _register(c)
+    r = c.post("/story/ali-and-the-lost-goat/answer",
+               data={"q_0": "B"}, follow_redirects=True)
+    assert r.status_code == 200
+    assert "answer every question" in r.data.decode()

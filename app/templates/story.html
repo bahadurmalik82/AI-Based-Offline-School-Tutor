@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ story.title }} — Story Mode{% endblock %}
+{% block content %}
+<div class="panel glass">
+  <span class="badge">Story · Class {{ story.grade }}</span>
+  <h1>{{ story.title }}</h1>
+  <p class="urdu">{{ story.title_urdu }}</p>
+  <p>
+    <button class="btn btn-small btn-gold" type="button" id="listen-btn" onclick="readStory()">🔊 Listen</button>
+    <button class="btn btn-small btn-ghost" type="button" id="stop-btn" onclick="stopStory()" style="display:none">⏹ Stop</button>
+    <span id="listen-msg" class="muted"></span>
+  </p>
+  {% for para in story.paragraphs %}
+  <p class="long-text" style="font-size:1.1rem;line-height:1.7">{{ para }}</p>
+  {% endfor %}
+  <p class="urdu" style="font-size:1.2rem;line-height:1.9">{{ story.urdu_line }}</p>
+  <p class="urdu" style="font-size:1.2rem;line-height:1.9">{{ story.sindhi_line }}</p>
+  <p><b>Moral:</b> {{ story.moral }} <span class="urdu">({{ story.moral_urdu }})</span></p>
+</div>
+<div class="panel glass">
+  <h2>❓ Now answer 3 questions about the story</h2>
+  <form method="post" action="{{ url_for('main.story_answer', slug=story.slug) }}">
+    {% for q in story.questions %}
+    {% set qi = loop.index0 %}
+    <div class="panel glass" style="margin:12px 0">
+      <p><b>Q{{ loop.index }}.</b> {{ q.q }}</p>
+      {% for letter in ['A','B','C','D'] %}
+      <label style="display:block;padding:8px">
+        <input type="radio" name="q_{{ qi }}" value="{{ letter }}" required> {{ letter }}. {{ q.options[loop.index0] }}
+      </label>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <p><button class="btn" type="submit">Check my answers →</button>
+    <a class="btn btn-ghost" href="{{ url_for('main.stories') }}">← All stories</a></p>
+  </form>
+</div>
+<script>
+  // Read-aloud: built-in browser speech (speechSynthesis), same as the
+  // lesson Listen button. No internet, no external service.
+  var storyText = {{ story.paragraphs|join(' ')|tojson }};
+  function readStory() {
+    var msg = document.getElementById('listen-msg');
+    if (!('speechSynthesis' in window)) {
+      msg.textContent = 'Sorry — read-aloud is not available in this browser. Please read the story on screen.';
+      return;
+    }
+    var synth = window.speechSynthesis;
+    synth.cancel();
+    var u = new SpeechSynthesisUtterance(storyText);
+    var voices = synth.getVoices();
+    var voice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf('en') === 0; });
+    if (voice) u.voice = voice;
+    u.lang = voice ? voice.lang : 'en-GB';
+    u.rate = 0.9;
+    u.onend = function () { document.getElementById('stop-btn').style.display = 'none'; };
+    u.onerror = function () {
+      msg.textContent = 'Sorry — the voice could not play. Please read the story on screen.';
+      document.getElementById('stop-btn').style.display = 'none';
+    };
+    if (!voice) msg.textContent = 'No matching voice found on this device — trying the default voice.';
+    else msg.textContent = '';
+    document.getElementById('stop-btn').style.display = '';
+    synth.speak(u);
+  }
+  function stopStory() {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    document.getElementById('stop-btn').style.display = 'none';
+  }
+  if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+</script>
+{% endblock %}

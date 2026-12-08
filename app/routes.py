@@ -14,6 +14,7 @@ from .database import get_db
 from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .ml import get_engine
 from .pictures import CATEGORIES, PICTURE_ITEMS, pick_round
+from .stories import BY_SLUG, STORIES, get_story
 
 bp = Blueprint("main", __name__)
 
@@ -222,6 +223,61 @@ def picture_answer(category):
     )
 
 
+@bp.route("/stories")
+@login_required
+def stories():
+    """Story Mode home: one original moral story per class (1–5)."""
+    return render_template("stories.html", stories=STORIES)
+
+
+@bp.route("/story/<slug>")
+@login_required
+def story(slug):
+    s = get_story(slug)
+    if s is None:
+        flash("Story not found.")
+        return redirect(url_for("main.stories"))
+    return render_template("story.html", story=s)
+
+
+@bp.route("/story/<slug>/answer", methods=["POST"])
+@login_required
+def story_answer(slug):
+    s = get_story(slug)
+    if s is None:
+        flash("Story not found.")
+        return redirect(url_for("main.stories"))
+    user_id = session["user_id"]
+    db = get_db()
+    correct = 0
+    results = []
+    for i, q in enumerate(s["questions"]):
+        choice = request.form.get(f"q_{i}", "")
+        if choice not in ("A", "B", "C", "D"):
+            flash("Please answer every question first.")
+            return redirect(url_for("main.story", slug=slug))
+        ok = 1 if choice == q["correct"] else 0
+        correct += ok
+        db.execute(
+            "INSERT INTO story_answers (user_id, slug, question_idx, correct)"
+            " VALUES (?, ?, ?, ?)",
+            (user_id, slug, i, ok),
+        )
+        # Each story question counts towards progress exactly like a
+        # quiz answer, so finishing a story moves stars and streak.
+        _bump_progress(db, user_id, ok)
+        results.append((q, choice, ok))
+    db.commit()
+    _touch_activity(db, user_id)
+    db.commit()
+    _award_badge(db, user_id, "Story Reader")
+    db.commit()
+    return render_template(
+        "story_feedback.html", story=s, correct=correct,
+        total=len(s["questions"]), results=results,
+    )
+
+
 @bp.route("/lessons")
 @login_required
 def lessons():
@@ -397,7 +453,7 @@ def answer(lesson_id):
         "SELECT * FROM questions WHERE id = ?", (request.form.get("question_id"),)
     ).fetchone()
     choice = request.form.get("choice", "")
-    if q is None or choice not in "ABCD":
+    if q is None or choice not in ("A", "B", "C", "D"):
         flash("Please pick an answer first.")
         return redirect(url_for("main.quiz", lesson_id=lesson_id))
     user_id = session["user_id"]
@@ -491,6 +547,12 @@ def progress():
         " WHERE user_id = ?",
         (user_id,),
     ).fetchone()
+    story_stats = db.execute(
+        "SELECT COUNT(*) n, COALESCE(SUM(correct), 0) c,"
+        " COUNT(DISTINCT slug) finished FROM story_answers"
+        " WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
     user = db.execute(
         "SELECT grade FROM users WHERE id = ?", (user_id,)
     ).fetchone()
@@ -498,6 +560,7 @@ def progress():
         "progress.html", prog=prog, per_subject=per_subject, accuracy=accuracy,
         weak_topics=weak_topics, wrong_recent=wrong_recent, badges=badges,
         exams=exams, grade=user["grade"], pic_stats=pic_stats,
+        story_stats=story_stats,
     )
 
 

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Story result — {{ story.title }}{% endblock %}
+{% block content %}
+<div class="panel glass" style="text-align:center">
+  <span class="badge">Story · Class {{ story.grade }}</span>
+  <h1>{% if correct == total %}🎉 Perfect! {{ correct }}/{{ total }}{% elif correct >= 2 %}👏 Well done! {{ correct }}/{{ total }}{% else %}📖 {{ correct }}/{{ total }} — read the story again!{% endif %}</h1>
+  <p class="long-text"><b>{{ story.title }}</b> — Moral: {{ story.moral }}</p>
+  <p>🏅 Story Reader badge earned — see it on your progress page!</p>
+</div>
+{% for q, choice, ok in results %}
+<div class="panel glass">
+  <p><b>Q{{ loop.index }}.</b> {{ q.q }}</p>
+  <p>{% if ok %}✅ Correct!{% else %}❌ Not quite — the answer is {{ q.correct }}.{% endif %}</p>
+  <p class="muted">{{ q.explanation }}</p>
+</div>
+{% endfor %}
+<p><a class="btn" href="{{ url_for('main.stories') }}">📖 Read another story</a>
+<a class="btn btn-ghost" href="{{ url_for('main.progress') }}">⭐ My progress</a>
+<a class="btn btn-ghost" href="{{ url_for('main.home') }}">← Home</a></p>
+{% endblock %}

@@ -20,7 +20,8 @@
   {% if session.get('user_id') %}
     <p><a class="btn" href="{{ url_for('main.lessons') }}">{{ t.continue }} →</a>
     <a class="btn btn-gold" href="{{ url_for('main.practice') }}">✏️ {{ t.practice }}</a>
-    <a class="btn btn-ghost" href="{{ url_for('main.pictures') }}">🖼️ {{ t.pictures }}</a></p>
+    <a class="btn btn-ghost" href="{{ url_for('main.pictures') }}">🖼️ {{ t.pictures }}</a>
+    <a class="btn btn-ghost" href="{{ url_for('main.stories') }}">📖 {{ t.stories }}</a></p>
   {% else %}
     <p><a class="btn" href="{{ url_for('main.register') }}">{{ t.start }}</a>
     <a class="btn btn-ghost" href="{{ url_for('main.login') }}">{{ t.have_account }}</a></p>
@@ -35,6 +36,9 @@
   <div class="card glass"><div class="emoji">🤖</div><h2>{{ t.smart }}</h2><p class="long-text">{{ t.smart_blurb }}</p></div>
   <a href="{{ url_for('main.pictures') }}" style="text-decoration:none;color:inherit">
     <div class="card glass"><div class="emoji">🖼️</div><h2>{{ t.pictures }}</h2><p class="long-text">{{ t.pictures_blurb }}</p></div>
+  </a>
+  <a href="{{ url_for('main.stories') }}" style="text-decoration:none;color:inherit">
+    <div class="card glass"><div class="emoji">📖</div><h2>{{ t.stories }}</h2><p class="long-text">{{ t.stories_blurb }}</p></div>
   </a>
 </section>
 {% endblock %}

@@ -11,6 +11,9 @@
   {% if pic_stats and pic_stats.n %}
   <div class="stat glass"><div class="num">🖼️ {{ pic_stats.c }}/{{ pic_stats.n }}</div><div class="lbl">Picture quiz correct</div></div>
   {% endif %}
+  {% if story_stats and story_stats.n %}
+  <div class="stat glass"><div class="num">📖 {{ story_stats.c }}/{{ story_stats.n }}</div><div class="lbl">Story quiz correct ({{ story_stats.finished }} {{ 'story' if story_stats.finished == 1 else 'stories' }} read)</div></div>
+  {% endif %}
 </div>
 <div class="panel glass">
   <h2>🏅 My badges</h2>

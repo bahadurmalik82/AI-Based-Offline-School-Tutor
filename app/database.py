@@ -94,6 +94,15 @@ CREATE TABLE IF NOT EXISTS picture_answers (
     correct INTEGER NOT NULL,
     answered_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS story_answers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    slug TEXT NOT NULL,
+    question_idx INTEGER NOT NULL,
+    correct INTEGER NOT NULL,
+    answered_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 

@@ -13,6 +13,11 @@ computer it runs on.
   short Urdu/Sindhi line. Difficulty rises class by class (capped at 3).
   Big buttons, works on a basic laptop or phone browser.
 - **Quizzes** with instant feedback after every question.
+- **Picture quizzes** (`/pictures`): the tutor says a word out loud
+  and the child taps the matching picture — animals, fruits, shapes,
+  colours and numbers 1–10, all drawn as inline SVG (no image files,
+  no internet). No reading needed. Picture answers count towards
+  progress and accuracy exactly like quiz answers.
 - **Read-aloud:** every lesson has a Listen button using the browser's
   built-in speech (speechSynthesis) — no internet or external service —
   with a voice picked for the lesson language and a clear message if no
@@ -49,6 +54,33 @@ computer it runs on.
   to 5, one per class), badges, revision, exams and certificates.
 - **Teacher dashboard:** class progress, weak topics, student groups,
   model accuracy, and a printable report per student.
+
+## Live demo (free) — optional, for showing the project online
+
+The project can also run as a free link on Render (`render.yaml` is
+already in the repo: Python, `pip install -r requirements.txt`,
+`python run.py`, free plan, no secret keys, no paid database).
+
+To put it live: create a free web service at render.com from this
+repo (the `render.yaml` is picked up automatically) and share the
+link it gives you, e.g. `https://ai-based-offline-school-tutor.onrender.com`
+(the exact link is whatever Render assigns — paste it here once deployed).
+
+Two honest limits of the free tier, so nobody is surprised:
+
+- **It sleeps after ~15 minutes with no visitors.** The first visit
+  after a sleep takes about **~50 seconds to wake up** — wait on the
+  loading page, it will open. After that it is fast.
+- **The database resets on restart/sleep.** Accounts, quiz answers
+  and progress made on the live link are demo-only and disappear when
+  the service restarts. The teacher demo login (`teacher` /
+  `teacher123`) is re-created fresh on every start.
+
+**The offline laptop version is unchanged and is the real version
+for village students** — `python run.py` → http://127.0.0.1:5000,
+no internet, data stays on the computer. The live link is only a
+shop window so recruiters and teachers can try it without installing
+anything.
 
 ## Verified on the builder machine (Python 3.12.3)
 
@@ -99,7 +131,10 @@ Demo accounts (change the teacher password after first login):
 
 ## Project layout
 
-- `run.py` — entry point
+- `run.py` — entry point (binds 0.0.0.0, port from `PORT` or 5000 —
+  still http://127.0.0.1:5000 on your own laptop)
+- `render.yaml` — free Render web service (Python, free plan, no
+  secrets, no paid database; SQLite resets on restart/sleep)
 - `app/__init__.py` — Flask app factory
 - `app/database.py` — SQLite schema
 - `app/seed.py` — lessons, questions, synthetic seed answers
