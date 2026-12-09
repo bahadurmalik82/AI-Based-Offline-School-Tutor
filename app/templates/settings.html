@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Settings — Offline School Tutor{% endblock %}
+{% block content %}
+<h1>⚙️ Settings</h1>
+
+<div class="panel glass form-narrow">
+  <h2>👤 My account</h2>
+  <form method="post">
+    <input type="hidden" name="form" value="profile">
+    <label>Full name</label>
+    <input name="full_name" value="{{ user.full_name }}" required>
+    {% if user.role == 'student' %}
+    <label>Class</label>
+    <select name="grade">
+      {% for g in range(1, 13) %}
+      <option value="{{ g }}"{% if g == user.grade %} selected{% endif %}>Class {{ g }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <label>Display language</label>
+    <select name="lang">
+      {% for code, name in lang_names.items() %}
+      <option value="{{ code }}"{% if code == lang %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    <label>
+      <input type="checkbox" name="simple_mode" value="on" style="width:auto"{% if simple_mode %} checked{% endif %}>
+      Simple mode (big text, easy words — for younger children)
+    </label>
+    <label>
+      <input type="checkbox" name="young_mode" value="on" style="width:auto"{% if young_mode %} checked{% endif %}>
+      Big buttons &amp; read-aloud mode (big pictures, big buttons, listen buttons — always on for Classes 1–2)
+    </label>
+    <p style="margin-top:14px"><button class="btn" type="submit">Save settings ✓</button></p>
+  </form>
+</div>
+
+<div class="panel glass form-narrow">
+  <h2>🌙 Day / night theme</h2>
+  <p class="muted">The theme is saved on this computer only, like the topbar button.</p>
+  <label style="display:block;margin:6px 0">
+    <input type="radio" name="theme-choice" value="light" style="width:auto" onchange="setThemeChoice('light')"> ☀️ Day
+  </label>
+  <label style="display:block;margin:6px 0">
+    <input type="radio" name="theme-choice" value="dark" style="width:auto" onchange="setThemeChoice('dark')"> 🌙 Night
+  </label>
+</div>
+
+<div class="panel glass form-narrow">
+  <h2>🔑 Change password</h2>
+  <form method="post">
+    <input type="hidden" name="form" value="password">
+    <label>Current password</label>
+    <input type="password" name="current_password" required>
+    <label>New password (at least 8 characters)</label>
+    <input type="password" name="new_password" required>
+    <label>New password again</label>
+    <input type="password" name="confirm_password" required>
+    <button class="btn" type="submit">Change password →</button>
+  </form>
+</div>
+
+<script>
+  // Theme radios mirror the localStorage theme the topbar button uses.
+  function setThemeChoice(mode) {
+    document.body.classList.toggle('dark', mode === 'dark');
+    localStorage.setItem('ost-theme', mode);
+    applyThemeIcon();
+  }
+  (function () {
+    var current = localStorage.getItem('ost-theme') === 'dark' ? 'dark' : 'light';
+    document.querySelectorAll('input[name="theme-choice"]').forEach(function (r) {
+      r.checked = r.value === current;
+    });
+  })();
+</script>
+{% endblock %}

@@ -18,6 +18,10 @@
   <p>{{ t.hero_sub }}</p>
   <p class="urdu">بغیر انٹرنیٹ کے سیکھیں — آسان سبق اور سوالات</p>
   {% if session.get('user_id') %}
+    {% if young_mode %}
+    {# Young learners: the picture quiz is the first action — no reading needed. #}
+    <p><a class="btn btn-gold" href="{{ url_for('main.pictures') }}">🖼️ Tap the picture</a></p>
+    {% endif %}
     <p><a class="btn" href="{{ url_for('main.lessons') }}">{{ t.continue }} →</a>
     <a class="btn btn-gold" href="{{ url_for('main.practice') }}">✏️ {{ t.practice }}</a>
     <a class="btn btn-ghost" href="{{ url_for('main.pictures') }}">🖼️ {{ t.pictures }}</a>
@@ -27,6 +31,18 @@
     <a class="btn btn-ghost" href="{{ url_for('main.login') }}">{{ t.have_account }}</a></p>
   {% endif %}
 </section>
+{% if session.get('user_id') and announcements %}
+<section class="panel glass">
+  <h2>📢 Latest announcements</h2>
+  {% for a in announcements %}
+  <div style="margin-bottom:14px">
+    <p style="margin-bottom:2px"><b>{{ a.title }}</b></p>
+    <p style="margin:2px 0">{{ a.body }}</p>
+    <p class="muted" style="margin:0">— {{ a.teacher_name }} · {{ a.created_at[:10] }}</p>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
 <section class="grid">
   {% for subject in all_subjects %}
   <a href="{{ url_for('main.lessons') }}" style="text-decoration:none;color:inherit">

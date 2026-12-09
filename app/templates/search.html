@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Search — Offline School Tutor{% endblock %}
+{% block content %}
+<h1>🔍 Search</h1>
+<form class="topbar-search" action="{{ url_for('main.search') }}" method="get" role="search" style="max-width:480px">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search lessons, questions and stories…" aria-label="Search">
+  <button type="submit" aria-label="Search">🔍</button>
+</form>
+
+{% if not q %}
+<p class="muted">Type something to search — try a lesson name, a topic like "Newton", or a word from a story.</p>
+{% elif not lessons and not questions and not stories %}
+<div class="panel glass">
+  <h2>Nothing found 😔</h2>
+  <p>No lessons, questions or stories match "<b>{{ q }}</b>". Try a shorter word — for example "water", "numbers" or "goat".</p>
+</div>
+{% else %}
+<p class="muted">Results for "<b>{{ q }}</b>":</p>
+{% if lessons %}
+<div class="panel glass">
+  <h2>📚 Lessons ({{ lessons | length }})</h2>
+  {% for l in lessons %}
+  <p><a href="{{ url_for('main.lesson', lesson_id=l.id) }}"><b>{{ l.title }}</b></a> <span class="muted">· {{ l.subject }} · Class {{ l.level }}</span><br>
+  <span class="muted">{{ snippet(l.title ~ ' ' ~ l.body, q) }}</span></p>
+  {% endfor %}
+</div>
+{% endif %}
+{% if questions %}
+<div class="panel glass">
+  <h2>❓ Questions ({{ questions | length }})</h2>
+  {% for qu in questions %}
+  <p>{{ snippet(qu.question, q) }}<br>
+  <span class="muted">{{ qu.lesson_subject }} ·</span> <a href="{{ url_for('main.quiz', lesson_id=qu.lesson_id) }}">Take the quiz: {{ qu.lesson_title }} →</a></p>
+  {% endfor %}
+</div>
+{% endif %}
+{% if stories %}
+<div class="panel glass">
+  <h2>📖 Stories ({{ stories | length }})</h2>
+  {% for s in stories %}
+  <p><a href="{{ url_for('main.story', slug=s.slug) }}"><b>{{ s.title }}</b></a> <span class="muted">· Class {{ s.grade }} · {{ s.moral }}</span><br>
+  <span class="muted">{{ snippet(s.title ~ ' — ' ~ s.paragraphs | join(' '), q) }}</span></p>
+  {% endfor %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

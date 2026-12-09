@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}My Profile — Offline School Tutor{% endblock %}
+{% block content %}
+<h1>👤 My profile</h1>
+
+<div class="panel glass">
+  <h2>{{ user.full_name }}</h2>
+  <p><b>Username:</b> {{ user.username }}</p>
+  <p><b>Role:</b> {{ user.role }}</p>
+  {% if user.role == 'student' %}
+  <p><b>Class:</b> {{ user.grade }}</p>
+  {% endif %}
+  <p><b>Joined:</b> {{ user.created_at[:10] }}</p>
+  {% if user.role == 'student' and user.link_code %}
+  <p><b>🔗 Parent linking code:</b> <span style="font-size:1.4rem;letter-spacing:0.2em">{{ user.link_code }}</span></p>
+  <p class="muted">Give this code to your parent so they can follow your progress. They enter your username + this code on their parent page.</p>
+  {% endif %}
+  <p><a class="btn btn-small" href="{{ url_for('main.settings') }}">⚙️ Edit settings</a></p>
+</div>
+
+<div class="stat-row">
+  <div class="stat glass"><div class="num">{{ accuracy }}%</div><div class="lbl">Correct answers</div></div>
+  <div class="stat glass"><div class="num">{{ prog.total_answered }}</div><div class="lbl">Questions answered</div></div>
+  <div class="stat glass"><div class="num">🔥 {{ prog.streak }}</div><div class="lbl">Current streak</div></div>
+  <div class="stat glass"><div class="num">⭐ {{ prog.stars }}</div><div class="lbl">Stars earned</div></div>
+  <div class="stat glass"><div class="num">Level {{ prog.level }}</div><div class="lbl">Your level</div></div>
+</div>
+
+<div class="panel glass">
+  <h2>🏅 My badges</h2>
+  {% for b in badges %}
+    <span class="badge badge-gold" style="font-size:1rem;margin:2px">🏅 {{ b.badge }}</span>
+  {% else %}
+    <p class="muted">No badges yet — finish a lesson, get a perfect quiz, or keep a 7-day streak to earn one!</p>
+  {% endfor %}
+</div>
+
+{% if user.role == 'student' %}
+<div class="panel glass">
+  <h2>🎓 My certificates</h2>
+  {% if certificates %}
+    <p class="muted">You earned a certificate for each class below — pass the exam (60%+) or finish all its lessons.</p>
+    {% for g in certificates %}
+    <p>🏅 Class {{ g }} certificate — <a href="{{ url_for('main.certificate', grade=g) }}">View / print →</a></p>
+    {% endfor %}
+  {% else %}
+    <p class="muted">No certificates yet — pass a class exam with 60% or more, or finish all the lessons of a class, to earn one.</p>
+  {% endif %}
+  <p><a class="btn btn-gold" href="{{ url_for('main.exam', grade=user.grade) }}">📝 Take my Class {{ user.grade }} exam</a></p>
+</div>
+{% endif %}
+{% endblock %}
