@@ -9,16 +9,38 @@
     <input name="full_name" placeholder="e.g. Ayesha Khan" required>
     <label>Username (pick something short)</label>
     <input name="username" placeholder="e.g. ayesha" required>
-    <label>Class / grade</label>
-    <select name="grade">
-      <option value="1">Class 1</option><option value="2">Class 2</option>
-      <option value="3" selected>Class 3</option><option value="4">Class 4</option>
-      <option value="5">Class 5</option>
+    <label>I am a…</label>
+    <select name="role" id="role-select">
+      <option value="student" selected>Student</option>
+      <option value="teacher">Teacher</option>
+      <option value="parent">Parent</option>
     </select>
-    <label>Password (at least 4 letters)</label>
-    <input type="password" name="password" required>
+    <div id="grade-field">
+      <label>Class / grade</label>
+      <select name="grade">
+        <option value="1">Class 1</option><option value="2">Class 2</option>
+        <option value="3" selected>Class 3</option><option value="4">Class 4</option>
+        <option value="5">Class 5</option><option value="6">Class 6</option>
+        <option value="7">Class 7</option><option value="8">Class 8</option>
+        <option value="9">Class 9</option><option value="10">Class 10</option>
+        <option value="11">Class 11</option><option value="12">Class 12</option>
+      </select>
+    </div>
+    <p class="muted" id="role-note">Students: pick your class above. Teachers and parents do not need a class.</p>
+    <label>Password (at least 8 characters)</label>
+    <input type="password" name="password" minlength="8" required>
     <button class="btn" type="submit">Create my account →</button>
   </form>
   <p class="muted">Already joined? <a href="{{ url_for('main.login') }}">Log in</a></p>
 </div>
+<script>
+  // Only students need a class — hide the grade picker for teachers/parents.
+  var roleSelect = document.getElementById('role-select');
+  var gradeField = document.getElementById('grade-field');
+  function syncGradeField() {
+    gradeField.style.display = roleSelect.value === 'student' ? '' : 'none';
+  }
+  roleSelect.addEventListener('change', syncGradeField);
+  syncGradeField();
+</script>
 {% endblock %}

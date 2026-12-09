@@ -2,11 +2,18 @@
 
 All data lives in one local file (instance/tutor.db). Nothing leaves the
 machine. The database file is git-ignored — every install starts fresh
-and seeds its own lessons, questions and synthetic practice data.
+and seeds its own lessons and questions. There are no demo accounts and
+no synthetic seed data: every user and every answer is real.
 """
+import secrets
 import sqlite3
 
 from flask import current_app, g
+
+# Short codes parents use to link to a child's account. Unambiguous
+# characters only (no 0/O, 1/I) so a code read off a screen is easy to type.
+LINK_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+LINK_CODE_LENGTH = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -16,7 +23,15 @@ CREATE TABLE IF NOT EXISTS users (
     full_name TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'student',
     grade INTEGER NOT NULL DEFAULT 3,
+    link_code TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS parent_links (
+    parent_id INTEGER NOT NULL REFERENCES users(id),
+    child_id INTEGER NOT NULL REFERENCES users(id),
+    linked_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (parent_id, child_id)
 );
 
 CREATE TABLE IF NOT EXISTS lessons (
@@ -68,6 +83,17 @@ CREATE TABLE IF NOT EXISTS progress (
     last_active TEXT
 );
 
+CREATE TABLE IF NOT EXISTS reviews (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    question_id INTEGER NOT NULL REFERENCES questions(id),
+    ease REAL NOT NULL DEFAULT 2.5,
+    interval_days INTEGER NOT NULL DEFAULT 1,
+    repetitions INTEGER NOT NULL DEFAULT 0,
+    due TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, question_id)
+);
+
 CREATE TABLE IF NOT EXISTS badges (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id),
@@ -103,6 +129,14 @@ CREATE TABLE IF NOT EXISTS story_answers (
     correct INTEGER NOT NULL,
     answered_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS announcements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    teacher_id INTEGER NOT NULL REFERENCES users(id),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 
@@ -119,6 +153,65 @@ def close_db(_error=None):
         db.close()
 
 
+def generate_link_code(db):
+    """A fresh, unique 6-character linking code for one user."""
+    while True:
+        code = "".join(
+            secrets.choice(LINK_CODE_ALPHABET) for _ in range(LINK_CODE_LENGTH)
+        )
+        exists = db.execute(
+            "SELECT id FROM users WHERE link_code = ?", (code,)
+        ).fetchone()
+        if not exists:
+            return code
+
+
+def _migrate_link_codes(db):
+    """Add users.link_code to pre-Phase-2 databases and give every
+    existing user without one a code. Safe to run on every startup."""
+    cols = [r[1] for r in db.execute("PRAGMA table_info(users)").fetchall()]
+    if cols and "link_code" not in cols:
+        db.execute("ALTER TABLE users ADD COLUMN link_code TEXT")
+    for row in db.execute(
+        "SELECT id FROM users WHERE link_code IS NULL OR link_code = ''"
+    ).fetchall():
+        db.execute(
+            "UPDATE users SET link_code = ? WHERE id = ?",
+            (generate_link_code(db), row["id"]),
+        )
+
+
+def _migrate_remove_demo_and_synthetic(db):
+    """Phase 2 cleanup for databases created before real auth existed:
+    delete the demo teacher account (username 'teacher', full name
+    'Teacher', grade 0 — and only that exact account), every synthetic
+    seed user (username starting 'synth_') and every answer marked
+    synthetic, together with their progress/badges/picture/story/exam
+    rows and parent links. Real users and their real answers are kept.
+    Idempotent: re-running it on an already-clean database removes
+    nothing."""
+    doomed = [
+        r["id"]
+        for r in db.execute(
+            "SELECT id FROM users WHERE username GLOB 'synth_*'"
+            " OR (username = 'teacher' AND full_name = 'Teacher'"
+            " AND grade = 0)"
+        ).fetchall()
+    ]
+    for user_id in doomed:
+        for table in ("answers", "progress", "badges", "picture_answers",
+                      "story_answers", "exam_results"):
+            db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+        db.execute(
+            "DELETE FROM parent_links WHERE parent_id = ? OR child_id = ?",
+            (user_id, user_id),
+        )
+        db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    # Any synthetic answer whose user is already gone (or was never a
+    # synth_ user) is removed too.
+    db.execute("DELETE FROM answers WHERE is_synthetic = 1")
+
+
 def init_db():
     db = get_db()
     db.executescript(SCHEMA)
@@ -128,6 +221,8 @@ def init_db():
     cols = [r[1] for r in db.execute("PRAGMA table_info(progress)").fetchall()]
     if cols and "last_active" not in cols:
         db.execute("ALTER TABLE progress ADD COLUMN last_active TEXT")
+    _migrate_link_codes(db)
+    _migrate_remove_demo_and_synthetic(db)
     db.commit()
     from .seed import seed_all
 

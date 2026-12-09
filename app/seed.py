@@ -1,21 +1,22 @@
-"""Seed data: demo teacher, 45 lessons, 180 quiz questions, and clearly
-marked synthetic practice answers (40 made-up students) so the ML models
-have something to learn from on first run. Real student answers replace
-them over time; the dashboard always shows how many answers are real.
+"""Seed data: 104 lessons and 416 quiz questions — the real curriculum
+content only. No demo accounts, no synthetic users, no synthetic
+answers: every account and every answer in the database is real.
+
+Classes 1-5 live in curriculum.py (36 lessons) and seed.py (9 lessons);
+Classes 6-8 in curriculum_6_8.py (27 lessons), Classes 9-10 in
+curriculum_9_10.py (16 lessons) and Classes 11-12 in
+curriculum_11_12.py (16 lessons).
 """
-import random
-
-from werkzeug.security import generate_password_hash
-
 from .curriculum import NEW_LESSONS, NEW_QUESTIONS
+from .curriculum_6_8 import LESSONS_6_8, QUESTIONS_6_8
+from .curriculum_9_10 import LESSONS_9_10, QUESTIONS_9_10
+from .curriculum_11_12 import LESSONS_11_12, QUESTIONS_11_12
 
-# One precomputed hash for all synthetic seed users (password "seed") —
-# hashing 40 users one by one made first startup take ~12 seconds.
-SEED_PASSWORD_HASH = (
-    "scrypt:32768:8:1$I2HiRv4u8ubaFzdp$0da431830b4e35aa55fe3e6498b87c079"
-    "63e69974a1fb297036ec57490184df088becab060c7806f8a311b90625e0234ec7b"
-    "e8ff47573e6b42dc354c752908f0"
-)
+ALL_NEW_LESSONS = list(NEW_LESSONS) + LESSONS_6_8 + LESSONS_9_10 + LESSONS_11_12
+ALL_NEW_QUESTIONS = dict(NEW_QUESTIONS)
+ALL_NEW_QUESTIONS.update(QUESTIONS_6_8)
+ALL_NEW_QUESTIONS.update(QUESTIONS_9_10)
+ALL_NEW_QUESTIONS.update(QUESTIONS_11_12)
 
 LESSONS = [
     # subject, level, title, urdu title, body
@@ -113,19 +114,9 @@ QUESTIONS = [
 
 
 def seed_all(db):
-    row = db.execute(
-        "SELECT id FROM users WHERE username = ?", ("teacher",)
-    ).fetchone()
-    if row is None:
-        db.execute(
-            "INSERT INTO users (username, password_hash, full_name, role, grade)"
-            " VALUES (?, ?, ?, 'teacher', 0)",
-            ("teacher", generate_password_hash("teacher123"), "Teacher"),
-        )
-
     if db.execute("SELECT COUNT(*) c FROM lessons").fetchone()["c"] == 0:
         lesson_ids = []
-        all_lessons = list(LESSONS) + list(NEW_LESSONS)
+        all_lessons = list(LESSONS) + ALL_NEW_LESSONS
         for i, (subject, level, title, urdu, body) in enumerate(all_lessons):
             cur = db.execute(
                 "INSERT INTO lessons (subject, level, title, title_urdu, body, sort_order)"
@@ -134,6 +125,7 @@ def seed_all(db):
             )
             lesson_ids.append(cur.lastrowid)
         title_to_id = {l[2]: lid for l, lid in zip(all_lessons, lesson_ids)}
+        title_to_subject = {l[2]: l[0] for l in all_lessons}
         for li, diff, q, opts, correct, expl in QUESTIONS:
             lesson_id = lesson_ids[li - 1]
             subject = LESSONS[li - 1][0]
@@ -144,9 +136,9 @@ def seed_all(db):
                 (lesson_id, subject, diff, q, opts[0], opts[1], opts[2], opts[3],
                  correct, expl),
             )
-        for title, qs in NEW_QUESTIONS.items():
+        for title, qs in ALL_NEW_QUESTIONS.items():
             lesson_id = title_to_id[title]
-            subject = next(l[0] for l in NEW_LESSONS if l[2] == title)
+            subject = title_to_subject[title]
             for diff, q, opts, correct, expl in qs:
                 db.execute(
                     "INSERT INTO questions (lesson_id, subject, difficulty, question,"
@@ -155,45 +147,4 @@ def seed_all(db):
                     (lesson_id, subject, diff, q, opts[0], opts[1], opts[2], opts[3],
                      correct, expl),
                 )
-        _seed_synthetic_answers(db)
     db.commit()
-
-
-def _seed_synthetic_answers(db):
-    """40 made-up students, ~8 answers each. A stronger student is more
-    likely to answer correctly; harder questions are missed more often.
-    This is SEED data only — it is labelled is_synthetic=1 and the
-    teacher dashboard shows the real-vs-synthetic split."""
-    rng = random.Random(42)
-    questions = db.execute(
-        "SELECT id, subject, difficulty FROM questions"
-    ).fetchall()
-    for s in range(1, 41):
-        skill = rng.uniform(0.35, 0.95)
-        user = db.execute(
-            "INSERT INTO users (username, password_hash, full_name, role, grade)"
-            " VALUES (?, ?, ?, 'student', ?)",
-            (f"synth_{s:02d}", SEED_PASSWORD_HASH,
-             f"Seed Student {s}", rng.choice([3, 4, 5])),
-        ).lastrowid
-        answered = correct = streak = 0
-        for q in rng.sample(questions, 8):
-            p = skill - 0.18 * (q["difficulty"] - 1)
-            is_correct = 1 if rng.random() < max(0.05, min(0.97, p)) else 0
-            acc_before = (correct / answered) if answered else 0.5
-            db.execute(
-                "INSERT INTO answers (user_id, question_id, subject, difficulty,"
-                " correct, accuracy_before, streak_before, level_before, is_synthetic)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
-                (user, q["id"], q["subject"], q["difficulty"], is_correct,
-                 round(acc_before, 3), streak, 1 + correct // 10),
-            )
-            answered += 1
-            correct += is_correct
-            streak = streak + 1 if is_correct else 0
-        db.execute(
-            "INSERT INTO progress (user_id, total_answered, total_correct, streak,"
-            " best_streak, level, stars) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (user, answered, correct, streak, streak, 1 + correct // 10,
-             correct // 5),
-        )

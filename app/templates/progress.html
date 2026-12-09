@@ -2,6 +2,14 @@
 {% block title %}My Progress — Offline School Tutor{% endblock %}
 {% block content %}
 <h1>My progress ⭐</h1>
+{% if role == 'student' and link_code %}
+<div class="panel glass">
+  <h2>🔗 Link your parent</h2>
+  <p>Give this code to your parent so they can follow your progress:</p>
+  <p style="font-size:1.6rem;letter-spacing:0.2em"><b>{{ link_code }}</b></p>
+  <p class="muted">Your parent makes their own account, opens their parent page, and enters your username + this code.</p>
+</div>
+{% endif %}
 <div class="stat-row">
   <div class="stat glass"><div class="num">{{ accuracy }}%</div><div class="lbl">Correct answers</div></div>
   <div class="stat glass"><div class="num">{{ prog.total_answered }}</div><div class="lbl">Questions answered</div></div>
@@ -22,6 +30,48 @@
   {% else %}
     <p class="muted">No badges yet — finish a lesson, get a perfect quiz, or keep a 7-day streak to earn one!</p>
   {% endfor %}
+</div>
+<div class="panel glass">
+  <h2>🎯 What to study next</h2>
+  {% if recs %}
+    {% for r in recs %}
+      <p>
+      {% if r.kind == 'review' %}
+        🔁 <b>{{ r.label }}</b> — <a href="{{ url_for('main.revise') }}">Revise now →</a>
+      {% else %}
+        📚 {{ r.label }} — <a href="{{ url_for('main.quiz', lesson_id=r.lesson_id) }}">Start quiz →</a>
+      {% endif %}
+      </p>
+    {% endfor %}
+  {% else %}
+    <p class="muted">Nothing to recommend yet — pick a lesson to start!</p>
+  {% endif %}
+</div>
+<div class="panel glass">
+  <h2>🔁 Due today — revision</h2>
+  {% if due_reviews %}
+    <p class="muted">These questions are due for revision today — spaced repetition brings back what you are about to forget:</p>
+    {% for d in due_reviews %}
+      <p>❓ {{ d.question }} — <a href="{{ url_for('main.lesson', lesson_id=d.lesson_id) }}">{{ d.title }} ({{ d.subject }})</a> · due {{ d.due }}</p>
+    {% endfor %}
+    <p><a class="btn" href="{{ url_for('main.revise') }}">▶ Start revision →</a></p>
+  {% else %}
+    <p class="muted">Nothing due for revision today. Answer a quiz and your revision reminders will appear here.</p>
+  {% endif %}
+</div>
+<div class="panel glass">
+  <h2>📊 My mastery</h2>
+  {% for s in mastery.subjects %}
+    <p><b>{{ s.subject }}</b> — {{ s.band }}{% if s.n %} ({{ (s.mastery * 100) | int }}% from {{ s.n }} answer{{ 's' if s.n != 1 else '' }}){% else %} (no answers yet){% endif %}</p>
+    {% if s.mastery is not none %}
+    <div class="bar-wrap"><div class="bar" data-w="{{ (s.mastery * 100) | int }}"></div></div>
+    {% endif %}
+  {% endfor %}
+  <h3>Per lesson (Class {{ grade }})</h3>
+  {% for l in mastery.lessons %}
+    <p>{{ l.title }} ({{ l.subject }}) — <b>{{ l.band }}</b>{% if l.n %} · {{ l.n }} answers{% endif %}</p>
+  {% endfor %}
+  <p class="muted">Mastery counts your later answers more than your early ones. A topic is Mastered at 80% or more with at least 5 answers.</p>
 </div>
 <div class="panel glass">
   <h2>📚 Daily revision — revise these first</h2>

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}My Children — Offline School Tutor{% endblock %}
+{% block content %}
+<h1>My children 👨‍👩‍👧</h1>
+<p class="muted">Link your child's account to follow their progress. You can link more than one child.</p>
+
+<div class="panel glass form-narrow">
+  <h2>🔗 Link my child</h2>
+  <form method="post">
+    <label>Child's username</label>
+    <input name="child_username" placeholder="e.g. ayesha" required>
+    <label>Child's linking code</label>
+    <input name="link_code" placeholder="e.g. K7M2QX" maxlength="6" required>
+    <p class="muted">Your child finds this 6-letter code on their progress page.</p>
+    <button class="btn" type="submit">Link my child →</button>
+  </form>
+</div>
+
+<div class="panel glass">
+  <h2>👧👦 Linked children</h2>
+  {% if children %}
+  <table>
+    <tr><th>Child</th><th>Class</th><th>Answered</th><th>Correct</th><th>Streak</th><th>Level</th><th>Mastery</th></tr>
+    {% for c in children %}
+    <tr>
+      <td>{{ c.full_name }} <span class="muted">({{ c.username }})</span></td>
+      <td>{{ c.grade }}</td><td>{{ c.answered }}</td><td>{{ c.correct }}</td>
+      <td>🔥 {{ c.streak }}</td><td>{{ c.level }}</td>
+      <td>{% set m = mastery.get(c.id) %}{% if m and m.total_answers %}{{ m.mastered }} subject{{ 's' if m.mastered != 1 else '' }} mastered · {{ m.in_progress }} in progress ({{ m.total_answers }} answers){% else %}No real answers yet{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">No children linked yet — enter your child's username and linking code above.</p>
+  {% endif %}
+</div>
+{% endblock %}

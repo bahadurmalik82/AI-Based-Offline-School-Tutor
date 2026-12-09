@@ -8,18 +8,54 @@
 <div class="stat-row">
   <div class="stat glass"><div class="num">{{ stats.students | length }}</div><div class="lbl">Real students</div></div>
   <div class="stat glass"><div class="num">{{ stats.class_accuracy if stats.class_accuracy is not none else '—' }}{% if stats.class_accuracy is not none %}%{% endif %}</div><div class="lbl">Class accuracy ({{ stats.class_n }} real answers)</div></div>
-  <div class="stat glass"><div class="num">{{ stats.metrics.n_synthetic }}</div><div class="lbl">Synthetic seed answers</div></div>
   <div class="stat glass"><div class="num">{{ stats.metrics.n_real }}</div><div class="lbl">Real answers so far</div></div>
+</div>
+
+<div class="panel glass">
+  <h2>📢 Post an announcement</h2>
+  <p class="muted">Your students will see this on their home page.</p>
+  <form method="post" action="{{ url_for('main.announce') }}">
+    <label>Title</label>
+    <input name="title" placeholder="e.g. Exam on Friday" required>
+    <label>Message</label>
+    <textarea name="body" rows="3" placeholder="Write your message for the students…" required></textarea>
+    <button class="btn" type="submit">Post announcement →</button>
+  </form>
+  {% if stats.announcements %}
+  <h3>Your announcements</h3>
+  {% for a in stats.announcements %}
+  <div style="margin-bottom:12px">
+    <p style="margin-bottom:2px"><b>{{ a.title }}</b> <span class="muted">· {{ a.created_at[:10] }}</span></p>
+    <p style="margin:2px 0">{{ a.body }}</p>
+    <form method="post" action="{{ url_for('main.delete_announcement', announcement_id=a.id) }}" style="display:inline">
+      <button class="btn btn-small btn-ghost" type="submit">Delete</button>
+    </form>
+  </div>
+  {% endfor %}
+  {% endif %}
 </div>
 
 <div class="panel glass">
   <h2>🤖 How good is the tutor's prediction?</h2>
   {% if stats.metrics.accuracy is not none %}
-  <p><b>{{ (stats.metrics.accuracy * 100) | int }}% accurate</b> at predicting whether a student gets the next question right.</p>
-  <p class="muted">Measured on: {{ stats.metrics.measured_on }}. This number comes from the app's own quiz answers — it changes as real answers come in. Seed answers are synthetic and clearly marked.</p>
+  <p><b>{{ (stats.metrics.accuracy * 100) | int }}% accurate</b> at predicting whether a student gets the next question right — measured on {{ stats.metrics.n_real }} real answers.</p>
+  <p class="muted">Measured on: {{ stats.metrics.measured_on }}. This number comes only from real quiz answers in this app — it changes as students answer more questions.</p>
   <div class="bar-wrap"><div class="bar bar-good" data-w="{{ (stats.metrics.accuracy * 100) | int }}"></div></div>
   {% else %}
-  <p class="muted">Not enough answers yet to measure accuracy (need 10+).</p>
+  <p>{{ stats.metrics.measured_on }}.</p>
+  {% endif %}
+</div>
+
+<div class="panel glass">
+  <h2>📈 Answers per day — last 14 days</h2>
+  {% if stats.activity_total %}
+    <p class="muted">{{ stats.activity_total }} real answers in the last 14 days.</p>
+    {% for d in stats.per_day %}
+      <p>{{ d.date }} — {{ d.n }} answer{{ 's' if d.n != 1 else '' }}</p>
+      <div class="bar-wrap"><div class="bar" data-w="{{ (100 * d.n / stats.activity_max) | int if stats.activity_max else 0 }}"></div></div>
+    {% endfor %}
+  {% else %}
+    <p class="muted">No real answers yet — activity will show up here once students take quizzes.</p>
   {% endif %}
 </div>
 
@@ -37,13 +73,14 @@
   <h2>👧👦 Students</h2>
   {% if stats.students %}
   <table>
-    <tr><th>Student</th><th>Class</th><th>Answered</th><th>Correct</th><th>Streak</th><th>Level</th><th>ML group</th><th>Report</th></tr>
+    <tr><th>Student</th><th>Class</th><th>Answered</th><th>Correct</th><th>Streak</th><th>Level</th><th>ML group</th><th>Mastery</th><th>Report</th></tr>
     {% for s in stats.students %}
     <tr>
       <td>{{ s.full_name }} <span class="muted">({{ s.username }})</span></td>
       <td>{{ s.grade }}</td><td>{{ s.answered }}</td><td>{{ s.correct }}</td>
       <td>🔥 {{ s.streak }}</td><td>{{ s.level }}</td>
       <td><span class="badge">{{ stats.groups.get(s.id, '—') }}</span></td>
+      <td>{% set m = stats.mastery.get(s.id) %}{% if m and m.total_answers %}{{ m.mastered }} mastered · {{ m.in_progress }} in progress (of {{ m.total_subjects }} subjects, {{ m.total_answers }} answers){% else %}No real answers yet{% endif %}</td>
       <td><a href="{{ url_for('main.report', student_id=s.id) }}">📋 Report</a></td>
     </tr>
     {% endfor %}

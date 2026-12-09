@@ -10,9 +10,12 @@ from flask import (
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .database import get_db
+from .database import generate_link_code, get_db
 from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
-from .ml import get_engine
+from .ml import (
+    answers_per_day, compute_mastery, due_reviews, get_engine,
+    recommendations, schedule_review, student_mastery_summary,
+)
 from .pictures import CATEGORIES, PICTURE_ITEMS, pick_round
 from .stories import BY_SLUG, STORIES, get_story
 
@@ -30,7 +33,23 @@ def inject_ui():
         "subject_blurbs": SUBJECT_BLURBS,
         "all_subjects": SUBJECTS,
         "simple_mode": session.get("simple_mode", False),
+        "young_mode": _is_young_mode(),
     }
+
+
+def _is_young_mode():
+    """Young-learner mode: automatically ON for students in Class 1 or
+    2 (grade is stored in the session at login/register), and ON for
+    anyone who ticked it in Settings (session['young_mode'])."""
+    if session.get("young_mode"):
+        return True
+    if session.get("role") != "student":
+        return False
+    try:
+        grade = int(session.get("grade") or 0)
+    except (TypeError, ValueError):
+        return False
+    return grade in (1, 2)
 
 
 @bp.route("/lang/<code>")
@@ -68,9 +87,88 @@ def teacher_required(view):
     return wrapped
 
 
+def parent_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if session.get("role") != "parent":
+            flash("Only parents can open that page.")
+            return redirect(url_for("main.home"))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
 @bp.route("/")
 def home():
-    return render_template("home.html")
+    announcements = []
+    if "user_id" in session:
+        announcements = get_db().execute(
+            "SELECT a.id, a.title, a.body, a.created_at,"
+            " u.full_name AS teacher_name FROM announcements a"
+            " JOIN users u ON u.id = a.teacher_id"
+            " ORDER BY a.created_at DESC, a.id DESC LIMIT 5"
+        ).fetchall()
+    return render_template("home.html", announcements=announcements)
+
+
+def _latest_announcements(db, limit=5):
+    """Newest announcements with the posting teacher's name."""
+    return db.execute(
+        "SELECT a.id, a.title, a.body, a.created_at,"
+        " u.full_name AS teacher_name FROM announcements a"
+        " JOIN users u ON u.id = a.teacher_id"
+        " ORDER BY a.created_at DESC, a.id DESC LIMIT ?",
+        (limit,),
+    ).fetchall()
+
+
+def _snippet(text, query, radius=50):
+    """A short slice of text around the first match of query, with
+    ellipses when the text was cut. Case-insensitive, offline."""
+    idx = text.lower().find(query.lower())
+    if idx < 0:
+        return text[: radius * 2] + ("…" if len(text) > radius * 2 else "")
+    start = max(0, idx - radius)
+    end = min(len(text), idx + len(query) + radius)
+    return (
+        ("…" if start > 0 else "")
+        + text[start:end]
+        + ("…" if end < len(text) else "")
+    )
+
+
+@bp.route("/search")
+@login_required
+def search():
+    """Site search: lessons (title + body), quiz questions and story
+    titles/bodies — plain case-insensitive substring match in SQL
+    (LIKE) and in Python for the stories, which live in code, not
+    the database. Fully offline."""
+    q = request.args.get("q", "").strip()
+    lessons = questions = stories = []
+    if q:
+        like = f"%{q}%"
+        db = get_db()
+        lessons = db.execute(
+            "SELECT * FROM lessons WHERE title LIKE ? OR body LIKE ?"
+            " ORDER BY level, subject LIMIT 20",
+            (like, like),
+        ).fetchall()
+        questions = db.execute(
+            "SELECT q.*, l.id AS lesson_id, l.title AS lesson_title,"
+            " l.subject AS lesson_subject FROM questions q"
+            " JOIN lessons l ON l.id = q.lesson_id"
+            " WHERE q.question LIKE ? ORDER BY q.lesson_id LIMIT 20",
+            (like,),
+        ).fetchall()
+        for s in STORIES:
+            hay = " ".join([s["title"], s["moral"]] + s["paragraphs"])
+            if q.lower() in hay.lower():
+                stories.append(s)
+    return render_template(
+        "search.html", q=q, lessons=lessons, questions=questions,
+        stories=stories, snippet=_snippet,
+    )
 
 
 @bp.route("/register", methods=["GET", "POST"])
@@ -78,30 +176,47 @@ def register():
     if request.method == "POST":
         username = request.form.get("username", "").strip().lower()
         full_name = request.form.get("full_name", "").strip()
-        grade = int(request.form.get("grade", "3"))
+        role = request.form.get("role", "student")
         password = request.form.get("password", "")
         db = get_db()
-        if not username or not full_name or len(password) < 4:
-            flash("Please fill in every box. Password needs at least 4 letters.")
+        if role not in ("student", "teacher", "parent"):
+            role = "student"
+        grade = 0
+        if role == "student":
+            try:
+                grade = int(request.form.get("grade", "3"))
+            except ValueError:
+                grade = 0
+        if not username or not full_name or len(password) < 8:
+            flash("Please fill in every box. Password needs at least 8 characters.")
+        elif role == "student" and grade not in range(1, 13):
+            flash("Pick a class from 1 to 12.")
         elif db.execute(
             "SELECT id FROM users WHERE username = ?", (username,)
         ).fetchone():
             flash("That username is already taken — pick another one.")
         else:
             cur = db.execute(
-                "INSERT INTO users (username, password_hash, full_name, role, grade)"
-                " VALUES (?, ?, ?, 'student', ?)",
-                (username, generate_password_hash(password), full_name, grade),
+                "INSERT INTO users (username, password_hash, full_name, role,"
+                " grade, link_code) VALUES (?, ?, ?, ?, ?, ?)",
+                (username, generate_password_hash(password), full_name,
+                 role, grade, generate_link_code(db)),
             )
-            db.execute(
-                "INSERT INTO progress (user_id) VALUES (?)", (cur.lastrowid,)
-            )
+            if role == "student":
+                db.execute(
+                    "INSERT INTO progress (user_id) VALUES (?)", (cur.lastrowid,)
+                )
             db.commit()
             session["user_id"] = cur.lastrowid
             session["username"] = username
-            session["role"] = "student"
+            session["role"] = role
             session["grade"] = grade
-            flash(f"Welcome, {full_name}! Pick a lesson to start. 🎉")
+            flash(f"Welcome, {full_name}! 🎉")
+            if role == "teacher":
+                return redirect(url_for("main.teacher"))
+            if role == "parent":
+                return redirect(url_for("main.parent_children"))
+            flash("Pick a lesson to start.")
             return redirect(url_for("main.lessons"))
     return render_template("register.html")
 
@@ -120,9 +235,11 @@ def login():
             session["role"] = user["role"]
             session["grade"] = user["grade"]
             flash(f"Welcome back, {user['full_name']}!")
-            return redirect(
-                url_for("main.teacher" if user["role"] == "teacher" else "main.lessons")
-            )
+            if user["role"] == "teacher":
+                return redirect(url_for("main.teacher"))
+            if user["role"] == "parent":
+                return redirect(url_for("main.parent_children"))
+            return redirect(url_for("main.lessons"))
         flash("Wrong username or password — try again.")
     return render_template("login.html")
 
@@ -132,6 +249,211 @@ def logout():
     session.clear()
     flash("Logged out. See you soon!")
     return redirect(url_for("main.home"))
+
+
+@bp.route("/settings", methods=["GET", "POST"])
+@login_required
+def settings():
+    """One page for account settings: full name, class (students),
+    display language, day/night theme and low-literacy simple mode,
+    plus a change-password form. Name and class live in the database;
+    language and simple mode live in the session (like the header
+    toggles); the theme lives in the browser's localStorage, exactly
+    like the topbar day/night button."""
+    db = get_db()
+    user = db.execute(
+        "SELECT * FROM users WHERE id = ?", (session["user_id"],)
+    ).fetchone()
+    if request.method == "POST":
+        form = request.form.get("form", "profile")
+        if form == "password":
+            current = request.form.get("current_password", "")
+            new = request.form.get("new_password", "")
+            confirm = request.form.get("confirm_password", "")
+            if not check_password_hash(user["password_hash"], current):
+                flash("Your current password is wrong — try again.")
+            elif len(new) < 8:
+                flash("The new password needs at least 8 characters.")
+            elif confirm and confirm != new:
+                flash("The new passwords do not match.")
+            else:
+                db.execute(
+                    "UPDATE users SET password_hash = ? WHERE id = ?",
+                    (generate_password_hash(new), user["id"]),
+                )
+                db.commit()
+                flash("Password changed ✓")
+            return redirect(url_for("main.settings"))
+        # Profile form.
+        full_name = request.form.get("full_name", "").strip()
+        lang = request.form.get("lang", session.get("lang", "en"))
+        if not full_name:
+            flash("Please write your full name.")
+            return redirect(url_for("main.settings"))
+        if lang not in LANG_NAMES:
+            lang = "en"
+        grade = user["grade"]
+        if user["role"] == "student":
+            try:
+                grade = int(request.form.get("grade", grade))
+            except ValueError:
+                grade = user["grade"]
+            if grade not in range(1, 13):
+                flash("Pick a class from 1 to 12.")
+                return redirect(url_for("main.settings"))
+        db.execute(
+            "UPDATE users SET full_name = ?, grade = ? WHERE id = ?",
+            (full_name, grade, user["id"]),
+        )
+        db.commit()
+        session["lang"] = lang
+        session["simple_mode"] = request.form.get("simple_mode") == "on"
+        session["young_mode"] = request.form.get("young_mode") == "on"
+        session["grade"] = grade
+        flash("Settings saved ✓")
+        return redirect(url_for("main.settings"))
+    return render_template("settings.html", user=user)
+
+
+def _certificates_earned(db, user_id):
+    """Every class (1-12) this student has earned a certificate for:
+    passed that class's exam (60%+) or finished all its lessons.
+    Same rules as the certificate page itself."""
+    earned = []
+    for grade in range(1, 13):
+        best = db.execute(
+            "SELECT MAX(pct) m FROM exam_results"
+            " WHERE user_id = ? AND grade = ?",
+            (user_id, grade),
+        ).fetchone()["m"]
+        if (best is not None and best >= 60) or _class_finished(
+            db, user_id, grade
+        ):
+            earned.append(grade)
+    return earned
+
+
+@bp.route("/profile")
+@login_required
+def profile():
+    db = get_db()
+    user_id = session["user_id"]
+    user = db.execute(
+        "SELECT * FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    prog = _progress_row(db, user_id)
+    accuracy = (
+        round(100 * prog["total_correct"] / prog["total_answered"])
+        if prog["total_answered"]
+        else 0
+    )
+    badges = db.execute(
+        "SELECT badge, awarded_at FROM badges WHERE user_id = ?"
+        " ORDER BY awarded_at",
+        (user_id,),
+    ).fetchall()
+    certificates = (
+        _certificates_earned(db, user_id) if user["role"] == "student"
+        else []
+    )
+    return render_template(
+        "profile.html", user=user, prog=prog, accuracy=accuracy,
+        badges=badges, certificates=certificates,
+    )
+
+
+@bp.route("/announce", methods=["POST"])
+@login_required
+@teacher_required
+def announce():
+    """Teachers post an announcement for their students. Students and
+    parents can only read announcements, never post them."""
+    title = request.form.get("title", "").strip()
+    body = request.form.get("body", "").strip()
+    if not title or not body:
+        flash("Please write both a title and a message.")
+    else:
+        db = get_db()
+        db.execute(
+            "INSERT INTO announcements (teacher_id, title, body)"
+            " VALUES (?, ?, ?)",
+            (session["user_id"], title, body),
+        )
+        db.commit()
+        flash("Announcement posted ✓")
+    return redirect(url_for("main.teacher"))
+
+
+@bp.route("/announce/<int:announcement_id>/delete", methods=["POST"])
+@login_required
+@teacher_required
+def delete_announcement(announcement_id):
+    """A teacher can delete only their own announcement."""
+    db = get_db()
+    row = db.execute(
+        "DELETE FROM announcements WHERE id = ? AND teacher_id = ?",
+        (announcement_id, session["user_id"]),
+    )
+    db.commit()
+    if row.rowcount:
+        flash("Announcement deleted.")
+    else:
+        flash("That announcement is not yours to delete.")
+    return redirect(url_for("main.teacher"))
+
+
+@bp.route("/parent", methods=["GET", "POST"])
+@login_required
+@parent_required
+def parent_children():
+    """A parent's linked children: link a child with their username +
+    linking code, and see each linked child's progress at a glance.
+    A parent may link more than one child; a child may have more than
+    one parent. (The full parent dashboard comes in a later phase.)"""
+    db = get_db()
+    parent_id = session["user_id"]
+    if request.method == "POST":
+        child_username = request.form.get("child_username", "").strip().lower()
+        code = request.form.get("link_code", "").strip().upper()
+        child = db.execute(
+            "SELECT * FROM users WHERE username = ? AND role = 'student'",
+            (child_username,),
+        ).fetchone()
+        if child is None:
+            flash("No student with that username — check the spelling.")
+        elif not child["link_code"] or child["link_code"] != code:
+            flash("That linking code does not match — ask your child to"
+                  " check the code on their progress page.")
+        elif db.execute(
+            "SELECT 1 FROM parent_links WHERE parent_id = ? AND child_id = ?",
+            (parent_id, child["id"]),
+        ).fetchone():
+            flash(f"{child['full_name']} is already linked to you.")
+        else:
+            db.execute(
+                "INSERT INTO parent_links (parent_id, child_id) VALUES (?, ?)",
+                (parent_id, child["id"]),
+            )
+            db.commit()
+            flash(f"Linked! You can now follow {child['full_name']}'s progress.")
+        return redirect(url_for("main.parent_children"))
+    children = db.execute(
+        "SELECT u.id, u.full_name, u.username, u.grade,"
+        " COALESCE(p.total_answered, 0) answered,"
+        " COALESCE(p.total_correct, 0) correct,"
+        " COALESCE(p.streak, 0) streak, COALESCE(p.level, 1) level"
+        " FROM parent_links pl JOIN users u ON u.id = pl.child_id"
+        " LEFT JOIN progress p ON p.user_id = u.id"
+        " WHERE pl.parent_id = ? ORDER BY u.full_name",
+        (parent_id,),
+    ).fetchall()
+    # Phase 4: per-child mastery summary (real answers only).
+    mastery_by_id = {
+        c["id"]: student_mastery_summary(db, c["id"], c["grade"])
+        for c in children
+    }
+    return render_template("parent.html", children=children,
+                           mastery=mastery_by_id)
 
 
 @bp.route("/practice")
@@ -184,7 +506,7 @@ def _bump_progress(db, user_id, is_correct):
         "UPDATE progress SET total_answered=?, total_correct=?, streak=?,"
         " best_streak=MAX(best_streak, ?), level=?, stars=? WHERE user_id=?",
         (new_total, new_correct, new_streak, new_streak,
-         min(5, 1 + new_correct // 10), new_correct // 5, user_id),
+         min(12, 1 + new_correct // 10), new_correct // 5, user_id),
     )
     return new_streak
 
@@ -471,6 +793,9 @@ def answer(lesson_id):
         (user_id, q["id"], q["subject"], q["difficulty"], is_correct,
          round(acc_before, 3), prog["streak"], prog["level"]),
     )
+    # Phase 4: SM-2 spaced repetition — schedule this question's next
+    # review from whether it was just answered right or wrong.
+    schedule_review(db, user_id, q["id"], bool(is_correct))
     new_streak = prog["streak"] + 1 if is_correct else 0
     new_total = prog["total_answered"] + 1
     new_correct = prog["total_correct"] + is_correct
@@ -478,7 +803,7 @@ def answer(lesson_id):
         "UPDATE progress SET total_answered=?, total_correct=?, streak=?,"
         " best_streak=MAX(best_streak, ?), level=?, stars=? WHERE user_id=?",
         (new_total, new_correct, new_streak, new_streak,
-         min(5, 1 + new_correct // 10), new_correct // 5, user_id),
+         min(12, 1 + new_correct // 10), new_correct // 5, user_id),
     )
     db.commit()
     _touch_activity(db, user_id)
@@ -494,7 +819,7 @@ def answer(lesson_id):
         q["difficulty"],
         new_correct / new_total,
         new_streak,
-        min(5, 1 + new_correct // 10),
+        min(12, 1 + new_correct // 10),
         lesson["subject"],
     )
     return render_template(
@@ -554,13 +879,47 @@ def progress():
         (user_id,),
     ).fetchone()
     user = db.execute(
-        "SELECT grade FROM users WHERE id = ?", (user_id,)
+        "SELECT * FROM users WHERE id = ?", (user_id,)
     ).fetchone()
+    # Phase 4: knowledge tracing, due spaced-repetition reviews and
+    # recommendations — all from this student's own real answers.
+    mastery = compute_mastery(db, user_id, user["grade"])
+    due = due_reviews(db, user_id)
+    recs = recommendations(db, user_id, user["grade"])
     return render_template(
         "progress.html", prog=prog, per_subject=per_subject, accuracy=accuracy,
         weak_topics=weak_topics, wrong_recent=wrong_recent, badges=badges,
         exams=exams, grade=user["grade"], pic_stats=pic_stats,
-        story_stats=story_stats,
+        story_stats=story_stats, link_code=user["link_code"],
+        role=user["role"], mastery=mastery, due_reviews=due, recs=recs,
+    )
+
+
+@bp.route("/revise")
+@login_required
+def revise():
+    """Spaced-repetition revision: serve the most overdue due question
+    as a normal quiz question. Answering it goes through the usual
+    answer route, so it counts exactly like a quiz answer and updates
+    its own SM-2 schedule."""
+    db = get_db()
+    user_id = session["user_id"]
+    due = due_reviews(db, user_id, limit=1)
+    if not due:
+        flash("Nothing due for revision today — come back tomorrow! 🎉")
+        return redirect(url_for("main.progress"))
+    row = due[0]
+    lesson = db.execute(
+        "SELECT * FROM lessons WHERE id = ?", (row["lesson_id"],)
+    ).fetchone()
+    question = db.execute(
+        "SELECT * FROM questions WHERE id = ?", (row["question_id"],)
+    ).fetchone()
+    if lesson is None or question is None:
+        flash("That revision question is gone — pick a lesson instead.")
+        return redirect(url_for("main.lessons"))
+    return render_template(
+        "quiz.html", lesson=lesson, q=question, done=0, total=1,
     )
 
 
@@ -568,8 +927,8 @@ def progress():
 @login_required
 def exam(grade):
     """Exam mode: one 10-question test across the class's subjects."""
-    if grade not in (1, 2, 3, 4, 5):
-        flash("Pick a class from 1 to 5 for the exam.")
+    if grade not in range(1, 13):
+        flash("Pick a class from 1 to 12 for the exam.")
         return redirect(url_for("main.lessons"))
     db = get_db()
     user_id = session["user_id"]
@@ -631,13 +990,105 @@ def exam(grade):
     return render_template("exam.html", grade=grade, questions=questions)
 
 
+def _board_prep_pool(db, grade):
+    """Board-exam practice pool for a Matric/Inter class: the class's
+    questions grouped by subject, so the set can be balanced across
+    subjects instead of sampling one subject by chance."""
+    rows = db.execute(
+        "SELECT q.* FROM questions q JOIN lessons l ON l.id = q.lesson_id"
+        " WHERE l.level = ? ORDER BY q.subject, q.id",
+        (grade,),
+    ).fetchall()
+    by_subject = {}
+    for r in rows:
+        by_subject.setdefault(r["subject"], []).append(r)
+    return by_subject
+
+
+def _pick_board_prep(by_subject, grade, user_id, n=10):
+    """Round-robin across the class's board subjects (deterministic per
+    student, like the exam) so every subject is practised."""
+    rng = random.Random(grade * 777 + user_id)
+    subjects = sorted(by_subject)
+    rng.shuffle(subjects)
+    picked = []
+    idx = 0
+    while len(picked) < n and any(by_subject.values()):
+        subj = subjects[idx % len(subjects)]
+        pool = by_subject[subj]
+        if pool:
+            picked.append(pool.pop(rng.randrange(len(pool))))
+        idx += 1
+    return picked
+
+
+@bp.route("/board-prep/<int:grade>", methods=["GET", "POST"])
+@login_required
+def board_prep(grade):
+    """Board-exam practice for Matric (9-10) and Inter (11-12): a
+    10-question mixed-subject set in board-exam style (definitions,
+    formula application, short reasoning). Practice only — it is not
+    stored as an exam result and earns no certificate."""
+    if grade not in (9, 10, 11, 12):
+        flash("Board-exam practice is for Classes 9, 10, 11 and 12.")
+        return redirect(url_for("main.lessons"))
+    db = get_db()
+    user_id = session["user_id"]
+    if request.method == "POST":
+        qids = session.get("bp_qids", [])
+        if session.get("bp_grade") != grade or not qids:
+            flash("Please start the practice set again.")
+            return redirect(url_for("main.board_prep", grade=grade))
+        placeholders = ",".join("?" for _ in qids)
+        rows = db.execute(
+            f"SELECT * FROM questions WHERE id IN ({placeholders})",
+            qids,
+        ).fetchall()
+        by_id = {r["id"]: r for r in rows}
+        correct = 0
+        results = []
+        for qid in qids:
+            q = by_id.get(qid)
+            if q is None:
+                continue
+            choice = request.form.get(f"q_{qid}", "")
+            ok = choice == q["correct"]
+            correct += 1 if ok else 0
+            results.append((q, choice, ok))
+        total = len(results)
+        pct = round(100 * correct / total) if total else 0
+        session.pop("bp_qids", None)
+        session.pop("bp_grade", None)
+        return render_template(
+            "board_prep_result.html", grade=grade, total=total,
+            correct=correct, pct=pct, results=results,
+        )
+    if session.get("bp_grade") != grade or not session.get("bp_qids"):
+        pool = _board_prep_pool(db, grade)
+        picked = _pick_board_prep(pool, grade, user_id)
+        session["bp_qids"] = [q["id"] for q in picked]
+        session["bp_grade"] = grade
+        questions = picked
+    else:
+        placeholders = ",".join("?" for _ in session["bp_qids"])
+        rows = db.execute(
+            f"SELECT * FROM questions WHERE id IN ({placeholders})",
+            session["bp_qids"],
+        ).fetchall()
+        by_id = {r["id"]: r for r in rows}
+        questions = [by_id[qid] for qid in session["bp_qids"]
+                     if qid in by_id]
+    return render_template(
+        "board_prep.html", grade=grade, questions=questions)
+
+
 @bp.route("/certificate/<int:grade>")
 @login_required
 def certificate(grade):
     """Printable certificate: passed that class's exam (>=60%) or
     finished all that class's lessons. Print button only, no download."""
-    if grade not in (1, 2, 3, 4, 5):
-        flash("Pick a class from 1 to 5.")
+    if grade not in range(1, 13):
+        flash("Pick a class from 1 to 12.")
         return redirect(url_for("main.progress"))
     db = get_db()
     user_id = session["user_id"]
@@ -692,9 +1143,13 @@ def report(student_id):
         (student_id,),
     ).fetchall()
     prog = _progress_row(db, student_id)
+    # Phase 4: per-topic mastery for this student (real answers only).
+    mastery_summary = student_mastery_summary(db, student_id, student["grade"])
+    mastery = compute_mastery(db, student_id, student["grade"])
     return render_template(
         "report.html", student=student, prog=prog, per_subject=per_subject,
-        badges=badges, exams=exams,
+        badges=badges, exams=exams, mastery_summary=mastery_summary,
+        mastery=mastery,
     )
 
 
@@ -711,7 +1166,7 @@ def teacher():
         " COALESCE(p.total_correct, 0) correct,"
         " COALESCE(p.streak, 0) streak, COALESCE(p.level, 1) level"
         " FROM users u LEFT JOIN progress p ON p.user_id = u.id"
-        " WHERE u.role = 'student' AND u.username NOT LIKE 'synth_%'"
+        " WHERE u.role = 'student'"
         " ORDER BY correct DESC"
     ).fetchall()
     class_acc = db.execute(
@@ -722,6 +1177,18 @@ def teacher():
         " FROM answers WHERE is_synthetic = 0 GROUP BY subject ORDER BY pct ASC"
     ).fetchall()
     groups = engine.group_students(db)
+    # Phase 4: per-student mastery summaries and answers per day
+    # (last 14 days) — all from real answers only.
+    mastery_by_id = {
+        s["id"]: student_mastery_summary(db, s["id"], s["grade"])
+        for s in students
+    }
+    per_day, activity_total = answers_per_day(db, days=14)
+    my_announcements = db.execute(
+        "SELECT * FROM announcements WHERE teacher_id = ?"
+        " ORDER BY created_at DESC, id DESC",
+        (session["user_id"],),
+    ).fetchall()
     stats = {
         "metrics": metrics,
         "students": students,
@@ -733,5 +1200,10 @@ def teacher():
         "class_n": class_acc["n"],
         "weak": weak,
         "groups": groups,
+        "mastery": mastery_by_id,
+        "per_day": per_day,
+        "activity_total": activity_total,
+        "activity_max": max((d["n"] for d in per_day), default=0),
+        "announcements": my_announcements,
     }
     return render_template("teacher.html", stats=stats)
