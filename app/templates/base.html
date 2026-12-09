@@ -5,52 +5,136 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Offline School Tutor{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='readaloud.js') }}"></script>
 </head>
-<body{% if simple_mode %} class="simple-mode"{% endif %}>
+{# Body classes: simple-mode (low-literacy) and young-mode (Classes 1-2:
+   big buttons, big pictures, read-aloud). data-lang tells readaloud.js
+   which language's voice to ask the browser for. #}
+{% set body_classes = [] %}
+{% if simple_mode %}{% set _ = body_classes.append('simple-mode') %}{% endif %}
+{% if young_mode %}{% set _ = body_classes.append('young-mode') %}{% endif %}
+<body{% if body_classes %} class="{{ body_classes|join(' ') }}"{% endif %} data-lang="{{ lang }}">
 <div class="bg-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span></div>
-<header class="topbar glass">
-  <a class="brand" href="{{ url_for('main.home') }}">📚 <span>Offline School Tutor</span></a>
-  <nav>
-    <a href="{{ url_for('main.home') }}">{{ t.home }}</a>
+
+{# Active sidebar item, from the current route — no Python changes needed. #}
+{% set nav_active = {
+  'main.home': 'home',
+  'main.lessons': 'lessons', 'main.lesson': 'lessons',
+  'main.quiz': 'lessons', 'main.answer': 'lessons',
+  'main.practice': 'practice',
+  'main.pictures': 'pictures', 'main.picture_quiz': 'pictures',
+  'main.picture_answer': 'pictures',
+  'main.stories': 'stories', 'main.story': 'stories',
+  'main.story_answer': 'stories',
+  'main.progress': 'progress', 'main.certificate': 'progress',
+  'main.exam': 'exam',
+  'main.profile': 'profile', 'main.settings': 'settings',
+  'main.search': 'search',
+  'main.parent_children': 'parent',
+  'main.teacher': 'teacher', 'main.report': 'teacher',
+}.get(request.endpoint or '', '') %}
+
+<div class="app-shell">
+  <aside class="sidebar glass" id="sidebar" aria-label="Main navigation">
+    <a class="sidebar-brand" href="{{ url_for('main.home') }}">📚 <span>Offline School Tutor</span></a>
     {% if session.get('user_id') %}
-      <a href="{{ url_for('main.lessons') }}">{{ t.lessons }}</a>
-      <a href="{{ url_for('main.practice') }}">{{ t.practice }}</a>
-      <a href="{{ url_for('main.pictures') }}">{{ t.pictures }}</a>
-      <a href="{{ url_for('main.stories') }}">{{ t.stories }}</a>
-      <a href="{{ url_for('main.progress') }}">{{ t.progress }}</a>
+    <nav class="sidebar-nav" aria-label="Sections">
+      <a href="{{ url_for('main.home') }}" class="side-link{% if nav_active == 'home' %} active{% endif %}"{% if nav_active == 'home' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">🏠</span><span>{{ t.home }}</span></a>
+      <a href="{{ url_for('main.lessons') }}" class="side-link{% if nav_active == 'lessons' %} active{% endif %}"{% if nav_active == 'lessons' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">📚</span><span>{{ t.lessons }}</span></a>
+      <a href="{{ url_for('main.practice') }}" class="side-link{% if nav_active == 'practice' %} active{% endif %}"{% if nav_active == 'practice' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">✏️</span><span>{{ t.practice }}</span></a>
+      <a href="{{ url_for('main.pictures') }}" class="side-link{% if nav_active == 'pictures' %} active{% endif %}"{% if nav_active == 'pictures' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">🖼️</span><span>{{ t.pictures }}</span></a>
+      <a href="{{ url_for('main.stories') }}" class="side-link{% if nav_active == 'stories' %} active{% endif %}"{% if nav_active == 'stories' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">📖</span><span>{{ t.stories }}</span></a>
+      <a href="{{ url_for('main.progress') }}" class="side-link{% if nav_active == 'progress' %} active{% endif %}"{% if nav_active == 'progress' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">⭐</span><span>{{ t.progress }}</span></a>
+      <a href="{{ url_for('main.exam', grade=session.get('grade') or 1) }}" class="side-link{% if nav_active == 'exam' %} active{% endif %}"{% if nav_active == 'exam' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">📝</span><span>{{ t.exam }}</span></a>
+      <a href="{{ url_for('main.profile') }}" class="side-link{% if nav_active == 'profile' %} active{% endif %}"{% if nav_active == 'profile' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">👤</span><span>My Profile</span></a>
+      <a href="{{ url_for('main.settings') }}" class="side-link{% if nav_active == 'settings' %} active{% endif %}"{% if nav_active == 'settings' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">⚙️</span><span>Settings</span></a>
       {% if session.get('role') == 'teacher' %}
-      <a href="{{ url_for('main.teacher') }}">{{ t.teacher }}</a>
+      <a href="{{ url_for('main.teacher') }}" class="side-link{% if nav_active == 'teacher' %} active{% endif %}"{% if nav_active == 'teacher' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">👩‍🏫</span><span>{{ t.teacher }}</span></a>
       {% endif %}
-      <a href="{{ url_for('main.logout') }}">{{ t.logout }} ({{ session.get('username') }})</a>
+    </nav>
     {% else %}
-      <a href="{{ url_for('main.login') }}">{{ t.login }}</a>
-      <a class="btn btn-small" href="{{ url_for('main.register') }}">{{ t.join }}</a>
+    <nav class="sidebar-nav" aria-label="Sections">
+      <a href="{{ url_for('main.home') }}" class="side-link{% if nav_active == 'home' %} active{% endif %}"{% if nav_active == 'home' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">🏠</span><span>{{ t.home }}</span></a>
+    </nav>
     {% endif %}
-    <span class="lang-switch">
-      {% for code, name in lang_names.items() %}<a href="{{ url_for('main.set_lang', code=code) }}"{% if code == lang %} class="lang-active"{% endif %}>{{ name }}</a>{% if not loop.last %} | {% endif %}{% endfor %}
-    </span>
-    <a href="{{ url_for('main.toggle_simple') }}" title="Low-literacy simple mode">🔊 {{ t.simple }}</a>
-    <button type="button" class="btn btn-small btn-ghost theme-toggle" onclick="toggleTheme()">{{ t.day }}</button>
-  </nav>
-</header>
-<main class="container">
-  {% with messages = get_flashed_messages() %}
-    {% if messages %}
-      {% for m in messages %}<div class="flash glass">{{ m }}</div>{% endfor %}
-    {% endif %}
-  {% endwith %}
-  {% block content %}{% endblock %}
-</main>
-<footer class="footer">Works fully offline — no internet needed. All data stays on this computer.</footer>
+    <div class="sidebar-foot">
+      <a href="{{ url_for('main.toggle_simple') }}" class="side-link side-link-small" title="Low-literacy simple mode"><span class="side-icon" aria-hidden="true">🔊</span><span>{{ t.simple }}</span></a>
+      {% if session.get('user_id') %}
+      <p class="sidebar-note">Works fully offline — no internet needed. All data stays on this computer.</p>
+      {% else %}
+      <p class="sidebar-note">Log in to see your lessons, progress and stories.</p>
+      {% endif %}
+    </div>
+  </aside>
+  <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
+  <div class="main-col">
+    <header class="topbar glass">
+      <button type="button" class="hamburger" id="sidebar-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">☰</button>
+      <a class="brand" href="{{ url_for('main.home') }}">📚 <span class="brand-full">Offline School Tutor</span><span class="brand-short">Tutor</span></a>
+      <form class="topbar-search" action="{{ url_for('main.search') }}" method="get" role="search">
+        <input type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search lessons…" aria-label="Search lessons">
+        <button type="submit" aria-label="Search">🔍</button>
+      </form>
+      <div class="topbar-actions">
+        <span class="lang-switch">
+          {% for code, name in lang_names.items() %}<a href="{{ url_for('main.set_lang', code=code) }}"{% if code == lang %} class="lang-active"{% endif %}>{{ name }}</a>{% if not loop.last %} | {% endif %}{% endfor %}
+        </span>
+        <button type="button" class="btn btn-small btn-ghost theme-toggle" onclick="toggleTheme()" aria-label="Toggle day/night mode"><span id="theme-icon" aria-hidden="true">🌙</span> <span class="theme-label">{{ t.day }}</span></button>
+        {% if session.get('user_id') %}
+          <a class="user-chip" href="{{ url_for('main.profile') }}" title="My profile — {{ session.get('username') }}" style="text-decoration:none">👤 {{ session.get('username') }}</a>
+          <a class="btn btn-small btn-logout" href="{{ url_for('main.logout') }}">🚪 {{ t.logout }}</a>
+        {% else %}
+          <a class="btn btn-small btn-ghost" href="{{ url_for('main.login') }}">{{ t.login }}</a>
+          <a class="btn btn-small" href="{{ url_for('main.register') }}">{{ t.join }}</a>
+        {% endif %}
+      </div>
+    </header>
+    <main class="container">
+      {% with messages = get_flashed_messages() %}
+        {% if messages %}
+          {% for m in messages %}<div class="flash glass">{{ m }}</div>{% endfor %}
+        {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="footer">Works fully offline — no internet needed. All data stays on this computer.</footer>
+  </div>
+</div>
 <script>
   // Day/night mode: remembered on this computer only (localStorage).
   (function () {
     if (localStorage.getItem('ost-theme') === 'dark') document.body.classList.add('dark');
+    applyThemeIcon();
   })();
+  function applyThemeIcon() {
+    var icon = document.getElementById('theme-icon');
+    if (icon) icon.textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+  }
   function toggleTheme() {
     var dark = document.body.classList.toggle('dark');
     localStorage.setItem('ost-theme', dark ? 'dark' : 'light');
+    applyThemeIcon();
   }
+  // Sidebar drawer (phone widths): hamburger opens it, backdrop / a link /
+  // Escape closes it. On desktop the sidebar is always visible, so these
+  // calls are harmless there.
+  function setSidebar(open) {
+    var sb = document.getElementById('sidebar');
+    var bd = document.getElementById('sidebar-backdrop');
+    var btn = document.getElementById('sidebar-toggle');
+    var willOpen = typeof open === 'boolean' ? open : !sb.classList.contains('open');
+    sb.classList.toggle('open', willOpen);
+    bd.classList.toggle('show', willOpen);
+    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    btn.setAttribute('aria-label', willOpen ? 'Close menu' : 'Open menu');
+  }
+  document.getElementById('sidebar-toggle').addEventListener('click', function () { setSidebar(); });
+  document.getElementById('sidebar-backdrop').addEventListener('click', function () { setSidebar(false); });
+  document.querySelectorAll('.sidebar-nav a').forEach(function (a) {
+    a.addEventListener('click', function () { setSidebar(false); });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setSidebar(false); });
 </script>
 </body>
 </html>
