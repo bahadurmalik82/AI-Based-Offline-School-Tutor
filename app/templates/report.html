@@ -11,6 +11,15 @@
   {% else %}
     <p class="muted">No real quiz answers yet.</p>
   {% endfor %}
+  <h2>🎯 Mastery</h2>
+  {% if mastery_summary.total_answers %}
+    <p>{{ mastery_summary.mastered }} subject{{ 's' if mastery_summary.mastered != 1 else '' }} mastered · {{ mastery_summary.in_progress }} in progress · {{ mastery_summary.not_started }} not started ({{ mastery_summary.total_answers }} real answers).</p>
+    {% for l in mastery.lessons %}
+      <p>{{ l.title }} ({{ l.subject }}) — <b>{{ l.band }}</b>{% if l.n %} · {{ l.n }} answers{% endif %}</p>
+    {% endfor %}
+  {% else %}
+    <p class="muted">No real answers yet.</p>
+  {% endif %}
   <h2>⚠️ Weak topics (lowest accuracy first)</h2>
   {% if per_subject %}
     <p>{{ per_subject[0].subject }} ({{ per_subject[0].pct }}%){% if per_subject|length > 1 %}, {{ per_subject[1].subject }} ({{ per_subject[1].pct }}%){% endif %} — revise these first.</p>

@@ -3,10 +3,11 @@
     python train_models.py
 
 Runs in under a second. Prints the Logistic Regression accuracy on a
-held-out test set (or on the training set when data is still small),
-plus the real-vs-synthetic answer split.
+held-out test set (or on the training set when data is still small).
+Real answers only: if the database holds no real answers yet, it says
+so and exits cleanly instead of inventing a number.
 """
-import os
+import sys
 
 from app import create_app
 from app.database import get_db
@@ -19,8 +20,11 @@ if __name__ == "__main__":
         engine = Engine()
         metrics = engine.train(db)
     print("Offline School Tutor — model report")
-    print(f"  Answers in database : {metrics['n_answers']} "
-          f"({metrics['n_real']} real, {metrics['n_synthetic']} synthetic seed)")
+    print(f"  Real answers in database : {metrics['n_real']}")
+    if metrics["n_answers"] == 0:
+        print("  No real answers yet — nothing to measure. Answer some"
+              " quizzes first, then run this again.")
+        sys.exit(0)
     print(f"  Next-answer accuracy: {metrics['accuracy']} "
           f"(measured on {metrics['measured_on']})")
     print("  Models: Logistic Regression (next-answer), "
