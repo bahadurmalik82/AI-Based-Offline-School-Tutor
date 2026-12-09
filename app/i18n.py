@@ -8,12 +8,16 @@ routes.py. Sindhi labels are in Sindhi (Arabic) script.
 SUBJECTS = [
     "Maths", "English", "Science", "Urdu", "Sindhi",
     "Islamiat", "Social Studies", "Computer", "Life Skills",
+    "Physics", "Chemistry", "Biology", "Pakistan Studies",
+    "Computer Science",
 ]
 
 SUBJECT_ICONS = {
     "Maths": "🔢", "English": "🔤", "Science": "🔬", "Urdu": "📖",
     "Sindhi": "📜", "Islamiat": "🕌", "Social Studies": "🌍",
     "Computer": "💻", "Life Skills": "🌱",
+    "Physics": "⚛️", "Chemistry": "🧪", "Biology": "🧬",
+    "Pakistan Studies": "🇵🇰", "Computer Science": "🖥️",
 }
 
 SUBJECT_BLURBS = {
@@ -26,6 +30,11 @@ SUBJECT_BLURBS = {
     "Social Studies": "Family, village and town, Pakistan, maps, weather and good citizens.",
     "Computer": "What a computer is, keyboard and mouse, safety, files and the internet.",
     "Life Skills": "Clean hands, healthy food, road safety, money and helping others.",
+    "Physics": "Motion, Newton's laws, electricity, vectors and electric fields — Matric and Inter physics.",
+    "Chemistry": "Atoms, the periodic table, acids and bases, bonding and organic chemistry.",
+    "Biology": "Cells, genetics, the human body, biotechnology and health.",
+    "Pakistan Studies": "The Pakistan Movement, the constitution, foreign policy and Pakistan since 1947.",
+    "Computer Science": "Number systems, C programming, data structures, databases and networks.",
 }
 
 LABELS = {

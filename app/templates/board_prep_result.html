@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Board practice result — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass" style="text-align:center">
+  <div style="font-size:3rem">{{ '🎉' if pct >= 60 else '💪' }}</div>
+  <h1>{{ 'Well practised!' if pct >= 60 else 'Keep practising!' }}</h1>
+  <p style="font-size:1.3rem">Class {{ grade }} board practice: <b>{{ correct }} / {{ total }}</b> correct — <b>{{ pct }}%</b></p>
+  <p class="muted">Practice only — this score is not saved as an exam. Read the explanations below, then try a fresh set.</p>
+  <p><a class="btn" href="{{ url_for('main.board_prep', grade=grade) }}">Try a fresh set →</a>
+  <a class="btn btn-ghost" href="{{ url_for('main.lessons') }}">Back to lessons</a></p>
+</div>
+<div class="panel glass">
+  <h2>Your answers</h2>
+  {% for q, choice, ok in results %}
+  <p>{{ '✅' if ok else '❌' }} <b>{{ q.question }}</b><br>
+  <span class="muted">You picked {{ choice or '—' }} · Correct answer: {{ q.correct }} — {{ q.explanation }}</span></p>
+  {% endfor %}
+</div>
+{% endblock %}
