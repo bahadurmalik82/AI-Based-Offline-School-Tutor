@@ -2,10 +2,16 @@
 {% block title %}Quiz — {{ lesson.title }}{% endblock %}
 {% block content %}
 <div class="panel glass">
+  {% if not young_mode %}
   <span class="badge">{{ lesson.subject }} · Level {{ lesson.level }}</span>
   <span class="badge badge-gold">Question {{ done + 1 }} of {{ total }}</span>
   <div class="bar-wrap"><div class="bar" style="width:{{ (100 * done / total) | int }}%"></div></div>
+  {% endif %}
   <h1 style="font-size:1.5rem">{{ q.question }}</h1>
+  <p>
+    <button class="btn{% if young_mode %} btn-gold{% else %} btn-small btn-gold{% endif %}" type="button" onclick="ostSpeak(quizSpeakText, {msgEl: document.getElementById('quiz-listen-msg')})">🔊 Listen</button>
+    <span id="quiz-listen-msg" class="muted"></span>
+  </p>
   <form method="post" action="{{ url_for('main.answer', lesson_id=lesson.id) }}">
     <input type="hidden" name="question_id" value="{{ q.id }}">
     <button class="option" type="submit" name="choice" value="A">A. {{ q.option_a }}</button>
@@ -14,4 +20,9 @@
     <button class="option" type="submit" name="choice" value="D">D. {{ q.option_d }}</button>
   </form>
 </div>
+<script>
+  // Read aloud: the question plus all four options, via the shared
+  // local helper in static/readaloud.js (browser speechSynthesis).
+  var quizSpeakText = {{ (q.question + '. A. ' + q.option_a + '. B. ' + q.option_b + '. C. ' + q.option_c + '. D. ' + q.option_d)|tojson }};
+</script>
 {% endblock %}

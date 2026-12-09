@@ -2,8 +2,33 @@
 {% block title %}Lessons — Offline School Tutor{% endblock %}
 {% block content %}
 <h1>{{ t.pick_lesson }} 📖</h1>
+{% if young_mode %}
+{# Young learners: one big picture card per subject — tap the picture to
+   open that subject's first lesson. No text list, no board-exam panel. #}
+<p class="muted">Tap a picture to start learning 👆</p>
+<div class="grid">
+  {% for subject, items in by_subject.items() %}
+  <a href="{{ url_for('main.lesson', lesson_id=items[0].id) }}" style="text-decoration:none;color:inherit">
+    <div class="card glass young-subject-card">
+      <div class="emoji">{{ subject_icons.get(subject, '📚') }}</div>
+      <h2>{{ subject }}</h2>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
 <p class="muted long-text">Tap a card to read the lesson, then take its quiz.</p>
 <p><a class="btn btn-small" href="{{ url_for('main.practice') }}">✏️ {{ t.practice }}</a></p>
+<div class="panel glass">
+  <h2 style="margin-top:0">📋 Board-exam practice</h2>
+  <p class="muted">Matric (Classes 9–10) and Inter (Classes 11–12): a 10-question mixed-subject practice set in board-exam style. Practice only — not an exam.</p>
+  <p>
+    <a class="btn btn-small" href="{{ url_for('main.board_prep', grade=9) }}">Class 9</a>
+    <a class="btn btn-small" href="{{ url_for('main.board_prep', grade=10) }}">Class 10</a>
+    <a class="btn btn-small" href="{{ url_for('main.board_prep', grade=11) }}">Class 11</a>
+    <a class="btn btn-small" href="{{ url_for('main.board_prep', grade=12) }}">Class 12</a>
+  </p>
+</div>
 {% for subject, items in by_subject.items() %}
   <h2>{{ subject_icons.get(subject, '📚') }} {{ subject }}</h2>
   <div class="grid">
@@ -19,4 +44,5 @@
     {% endfor %}
   </div>
 {% endfor %}
+{% endif %}
 {% endblock %}

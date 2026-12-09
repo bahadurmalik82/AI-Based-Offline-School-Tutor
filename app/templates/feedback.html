@@ -12,10 +12,19 @@
     <p>You picked <b>{{ choice }}</b>. The right answer is <b>{{ q.correct }}</b>.</p>
   {% endif %}
   <p style="font-size:1.1rem">{{ q.explanation }}</p>
-  {% if p_next is not none %}
+  <p>
+    <button class="btn{% if young_mode %} btn-gold{% else %} btn-small btn-gold{% endif %}" type="button" onclick="ostSpeak(feedbackSpeakText, {msgEl: document.getElementById('feedback-listen-msg')})">🔊 Listen</button>
+    <span id="feedback-listen-msg" class="muted"></span>
+  </p>
+  {% if p_next is not none and not young_mode %}
   <p class="muted">🤖 The tutor thinks you have a <b>{{ (p_next * 100) | int }}% chance</b> of getting the next question right.</p>
   {% endif %}
   <p><a class="btn" href="{{ url_for('main.quiz', lesson_id=lesson_id) }}">Next question →</a>
-  <a class="btn btn-ghost" href="{{ url_for('main.progress') }}">My progress</a></p>
+  {% if not young_mode %}<a class="btn btn-ghost" href="{{ url_for('main.progress') }}">My progress</a>{% endif %}</p>
 </div>
+<script>
+  // Read aloud: the result plus the explanation, via the shared local
+  // helper in static/readaloud.js (browser speechSynthesis).
+  var feedbackSpeakText = {{ ((('Correct! Well done! ' if is_correct else 'Not quite — keep going! ') + q.explanation))|tojson }};
+</script>
 {% endblock %}
