@@ -53,7 +53,8 @@ LABELS = {
         "hero_sub": "Simple lessons and quizzes in Maths, English, Science, Urdu, Sindhi and more for village school students in Sindh.",
         "smart": "Smart practice",
         "smart_blurb": "The tutor watches how you answer and picks the next question at the right level for you — easy when you struggle, harder when you shine.",
-        "pick_lesson": "Pick a lesson",
+        "pick_lesson": "Pick a lesson", "mistakes": "Mistake Notebook",
+        "bookmarks": "My Bookmarks",
     },
     "ur": {
         "home": "ہوم", "lessons": "اسباق", "progress": "میری پیش رفت",
@@ -70,7 +71,8 @@ LABELS = {
         "hero_sub": "سندھ کے دیہی اسکول کے بچوں کے لیے ریاضی، انگریزی، سائنس، اردو، سندھی اور مزید آسان اسباق اور سوالات۔",
         "smart": "ذہین مشق",
         "smart_blurb": "ٹیوٹر دیکھتا ہے آپ کیسے جواب دیتے ہیں اور اگلا سوال آپ کی سطح کے مطابق چنتا ہے۔",
-        "pick_lesson": "سبق چنیں",
+        "pick_lesson": "سبق چنیں", "mistakes": "غلطیوں کی کاپی",
+        "bookmarks": "میرے نشانات",
     },
     "sd": {
         "home": "گهر", "lessons": "سبق", "progress": "منهنجي ترقي",
@@ -87,7 +89,8 @@ LABELS = {
         "hero_sub": "سنڌ جي ڳوٺاڻن اسڪولن جي شاگردن لاءِ رياضي، انگريزي، سائنس، اردو، سنڌي ۽ ٻين جا سادا سبق ۽ سوال.",
         "smart": "سمجهدار مشق",
         "smart_blurb": "ٽيوٽر ڏسندو آهي ته توهان ڪيئن جواب ڏيو ٿا ۽ ايندڙ سوال توهان جي سطح مطابق چونڊيندو آهي.",
-        "pick_lesson": "سبق چونڊيو",
+        "pick_lesson": "سبق چونڊيو", "mistakes": "غلطين جي ڪاپي",
+        "bookmarks": "منهنجا نشان",
     },
 }
 

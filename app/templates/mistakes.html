@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ t.mistakes }} — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass">
+  <h1>📕 {{ t.mistakes }}</h1>
+  <p>These are the questions you got wrong last time. Read the right
+  answer, understand <em>why</em>, then try the lesson quiz again.
+  When you answer a question correctly, it leaves this notebook. 🎉</p>
+  {% if mistakes %}
+  <p><a class="btn btn-ghost" href="{{ url_for('main.mistakes_print') }}">🖨️ Printable worksheet</a></p>
+  {% for m in mistakes %}
+  <article class="mistake-card">
+    <p class="mistake-meta">{{ subject_icons.get(m.subject, '📚') }} {{ m.subject }} · {{ m.lesson_title }}
+      {% if m.times_missed > 1 %}· missed {{ m.times_missed }} times{% endif %}</p>
+    <h3>{{ m.question }}</h3>
+    <ul class="mistake-options">
+      {% for letter, text in [('A', m.option_a), ('B', m.option_b), ('C', m.option_c), ('D', m.option_d)] %}
+      <li{% if letter == m.correct %} class="correct-option"{% endif %}>
+        <b>{{ letter }}.</b> {{ text }}{% if letter == m.correct %} ✅{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="mistake-why">💡 {{ m.explanation }}</p>
+    <p><a class="btn btn-small" href="{{ url_for('main.quiz', lesson_id=m.lesson_id) }}">Try this lesson again →</a></p>
+  </article>
+  {% endfor %}
+  {% else %}
+  <p class="empty-note">🎉 No mistakes right now — your notebook is empty.
+  Keep answering questions and any you miss will wait for you here.</p>
+  <p><a class="btn" href="{{ url_for('main.lessons') }}">▶ Go to lessons</a></p>
+  {% endif %}
+</div>
+{% endblock %}

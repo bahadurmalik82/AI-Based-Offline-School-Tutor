@@ -42,6 +42,9 @@
   <p>
     <a class="btn" href="{{ url_for('main.quiz', lesson_id=lesson.id) }}">{% if young_mode %}▶ Start Quiz{% else %}Take the quiz ({{ n_q }} questions) →{% endif %}</a>
     {% if not young_mode %}<a class="btn btn-ghost" href="{{ url_for('main.lessons') }}">← All lessons</a>{% endif %}
+    <form method="post" action="{{ url_for('main.toggle_bookmark', lesson_id=lesson.id) }}" style="display:inline">
+      <button class="btn btn-ghost" type="submit">{% if bookmarked %}🔖 Saved — tap to remove{% else %}🔖 Save this lesson{% endif %}</button>
+    </form>
   </p>
 </div>
 <script>

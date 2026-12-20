@@ -27,6 +27,8 @@
   'main.stories': 'stories', 'main.story': 'stories',
   'main.story_answer': 'stories',
   'main.progress': 'progress', 'main.certificate': 'progress',
+  'main.mistakes': 'mistakes', 'main.mistakes_print': 'mistakes',
+  'main.bookmarks': 'bookmarks',
   'main.exam': 'exam',
   'main.profile': 'profile', 'main.settings': 'settings',
   'main.search': 'search',
@@ -45,6 +47,8 @@
       <a href="{{ url_for('main.pictures') }}" class="side-link{% if nav_active == 'pictures' %} active{% endif %}"{% if nav_active == 'pictures' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">🖼️</span><span>{{ t.pictures }}</span></a>
       <a href="{{ url_for('main.stories') }}" class="side-link{% if nav_active == 'stories' %} active{% endif %}"{% if nav_active == 'stories' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">📖</span><span>{{ t.stories }}</span></a>
       <a href="{{ url_for('main.progress') }}" class="side-link{% if nav_active == 'progress' %} active{% endif %}"{% if nav_active == 'progress' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">⭐</span><span>{{ t.progress }}</span></a>
+      <a href="{{ url_for('main.mistakes') }}" class="side-link{% if nav_active == 'mistakes' %} active{% endif %}"{% if nav_active == 'mistakes' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">📕</span><span>{{ t.mistakes }}</span></a>
+      <a href="{{ url_for('main.bookmarks') }}" class="side-link{% if nav_active == 'bookmarks' %} active{% endif %}"{% if nav_active == 'bookmarks' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">🔖</span><span>{{ t.bookmarks }}</span></a>
       <a href="{{ url_for('main.exam', grade=session.get('grade') or 1) }}" class="side-link{% if nav_active == 'exam' %} active{% endif %}"{% if nav_active == 'exam' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">📝</span><span>{{ t.exam }}</span></a>
       <a href="{{ url_for('main.profile') }}" class="side-link{% if nav_active == 'profile' %} active{% endif %}"{% if nav_active == 'profile' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">👤</span><span>My Profile</span></a>
       <a href="{{ url_for('main.settings') }}" class="side-link{% if nav_active == 'settings' %} active{% endif %}"{% if nav_active == 'settings' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">⚙️</span><span>Settings</span></a>

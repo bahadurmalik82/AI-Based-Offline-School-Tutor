@@ -516,3 +516,31 @@ def answers_per_day(db, days=14):
         per_day.append({"date": day, "n": n})
         total += n
     return per_day, total
+
+
+def mistake_notebook(db, user_id, limit=50):
+    """The student's Mistake Notebook: questions whose MOST RECENT real
+    answer was wrong — the exact questions to practise again. A question
+    leaves the notebook as soon as the student answers it correctly, so
+    the notebook always shows current weak spots, never old history.
+    Returns rows newest-mistake first with lesson title/subject, how many
+    times the student has missed that question, and the explanation."""
+    rows = db.execute(
+        "SELECT q.id AS question_id, q.question, q.option_a, q.option_b,"
+        " q.option_c, q.option_d, q.correct, q.explanation, q.subject,"
+        " q.difficulty, l.id AS lesson_id, l.title AS lesson_title,"
+        " (SELECT COUNT(*) FROM answers a3 WHERE a3.user_id = a.user_id"
+        "  AND a3.question_id = a.question_id AND a3.correct = 0"
+        "  AND a3.is_synthetic = 0) AS times_missed,"
+        " MAX(a.id) AS last_answer_id"
+        " FROM answers a JOIN questions q ON q.id = a.question_id"
+        " JOIN lessons l ON l.id = q.lesson_id"
+        " WHERE a.user_id = ? AND a.is_synthetic = 0 AND a.correct = 0"
+        " AND a.id = (SELECT MAX(a2.id) FROM answers a2"
+        "             WHERE a2.user_id = a.user_id"
+        "             AND a2.question_id = a.question_id"
+        "             AND a2.is_synthetic = 0)"
+        " GROUP BY q.id ORDER BY last_answer_id DESC LIMIT ?",
+        (user_id, limit),
+    ).fetchall()
+    return rows

@@ -130,6 +130,18 @@ CREATE TABLE IF NOT EXISTS story_answers (
     answered_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS bookmarks (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    lesson_id INTEGER NOT NULL REFERENCES lessons(id),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, lesson_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_answers_user_q ON answers(user_id, question_id);
+CREATE INDEX IF NOT EXISTS idx_answers_user_time ON answers(user_id, answered_at);
+CREATE INDEX IF NOT EXISTS idx_questions_lesson ON questions(lesson_id);
+CREATE INDEX IF NOT EXISTS idx_lessons_level ON lessons(level, subject, sort_order);
+
 CREATE TABLE IF NOT EXISTS announcements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     teacher_id INTEGER NOT NULL REFERENCES users(id),

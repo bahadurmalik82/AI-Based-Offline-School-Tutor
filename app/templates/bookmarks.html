@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ t.bookmarks }} — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass">
+  <h1>🔖 {{ t.bookmarks }}</h1>
+  <p>Lessons you saved to read again — your favourite pages, one tap away.</p>
+  {% if lessons %}
+  <div class="lesson-grid">
+    {% for l in lessons %}
+    <article class="lesson-card">
+      <div class="lesson-card-icon" aria-hidden="true">{{ subject_icons.get(l.subject, '📚') }}</div>
+      <h3>{{ l.title }}</h3>
+      <p class="mistake-meta">{{ l.subject }} · Class {{ l.level }}</p>
+      <p><a class="btn btn-small" href="{{ url_for('main.lesson', lesson_id=l.id) }}">Open lesson →</a></p>
+      <form method="post" action="{{ url_for('main.toggle_bookmark', lesson_id=l.id) }}">
+        <button class="btn btn-small btn-ghost" type="submit">Remove bookmark</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty-note">No bookmarks yet. Open any lesson and tap
+  “🔖 Save this lesson” to keep it here.</p>
+  <p><a class="btn" href="{{ url_for('main.lessons') }}">▶ Browse lessons</a></p>
+  {% endif %}
+</div>
+{% endblock %}

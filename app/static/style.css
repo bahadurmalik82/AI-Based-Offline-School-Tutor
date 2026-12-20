@@ -314,3 +314,54 @@ body.young-mode .badge { font-size: 1rem; padding: 8px 16px; }
 @media (max-width: 400px) {
   body.young-mode .grid { grid-template-columns: 1fr; }
 }
+
+/* --- Phase 16: Mistake Notebook, bookmarks, printable worksheet --- */
+.mistake-card {
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid var(--glass-border);
+  border-left: 6px solid var(--bad);
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin: 16px 0;
+  box-shadow: 0 6px 18px rgba(15, 36, 64, 0.10);
+}
+body.dark .mistake-card { background: rgba(30, 41, 59, 0.65); }
+.mistake-card h3 { margin: 6px 0 10px; }
+.mistake-meta { color: var(--ink-soft); font-size: 0.9rem; margin: 0; }
+.mistake-options { list-style: none; padding: 0; margin: 0 0 10px; }
+.mistake-options li { padding: 7px 12px; border-radius: 10px; }
+.mistake-options li.correct-option {
+  background: rgba(22, 163, 74, 0.14);
+  border: 1px solid rgba(22, 163, 74, 0.45);
+  font-weight: 700;
+}
+.mistake-why {
+  background: rgba(245, 158, 11, 0.14);
+  border-radius: 10px; padding: 10px 14px;
+}
+.empty-note { font-size: 1.05rem; line-height: 1.6; }
+.lesson-grid {
+  display: grid; gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  margin-top: 16px;
+}
+.lesson-card {
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px; padding: 18px;
+  box-shadow: 0 6px 18px rgba(15, 36, 64, 0.10);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+body.dark .lesson-card { background: rgba(30, 41, 59, 0.65); }
+.lesson-card:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+.lesson-card h3 { margin: 8px 0 4px; }
+.lesson-card-icon { font-size: 2.2rem; line-height: 1; }
+.worksheet-questions > li { margin-bottom: 22px; }
+.answer-line { color: var(--ink-soft); }
+.answer-key { border-top: 2px dashed var(--ink-soft); margin-top: 28px; padding-top: 8px; }
+@media print {
+  .sidebar, .topbar, .footer, .bg-orbs, .no-print, .flash { display: none !important; }
+  body { background: #fff; }
+  .panel.glass { box-shadow: none; border: none; background: #fff; backdrop-filter: none; }
+  .answer-key { page-break-before: always; }
+}

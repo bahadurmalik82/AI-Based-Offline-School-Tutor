@@ -14,7 +14,8 @@ from .database import generate_link_code, get_db
 from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .ml import (
     answers_per_day, compute_mastery, due_reviews, get_engine,
-    recommendations, schedule_review, student_mastery_summary,
+    mistake_notebook, recommendations, schedule_review,
+    student_mastery_summary,
 )
 from .pictures import CATEGORIES, PICTURE_ITEMS, pick_round
 from .stories import BY_SLUG, STORIES, get_story
@@ -626,7 +627,13 @@ def lesson(lesson_id):
     n_q = db.execute(
         "SELECT COUNT(*) c FROM questions WHERE lesson_id = ?", (lesson_id,)
     ).fetchone()["c"]
-    return render_template("lesson.html", lesson=row, n_q=n_q)
+    bookmarked = db.execute(
+        "SELECT 1 FROM bookmarks WHERE user_id = ? AND lesson_id = ?",
+        (session["user_id"], lesson_id),
+    ).fetchone() is not None
+    return render_template(
+        "lesson.html", lesson=row, n_q=n_q, bookmarked=bookmarked
+    )
 
 
 def _award_badge(db, user_id, badge):
@@ -921,6 +928,73 @@ def revise():
     return render_template(
         "quiz.html", lesson=lesson, q=question, done=0, total=1,
     )
+
+
+@bp.route("/mistakes")
+@login_required
+def mistakes():
+    """Mistake Notebook: every question whose latest answer was wrong,
+    with the right answer and explanation, plus a retry link. Fixing a
+    mistake (answering it right in its lesson quiz) removes it here."""
+    rows = mistake_notebook(get_db(), session["user_id"])
+    return render_template("mistakes.html", mistakes=rows)
+
+
+@bp.route("/mistakes/print")
+@login_required
+def mistakes_print():
+    """Printable worksheet of the Mistake Notebook — questions and
+    options only, answers on a separate key at the end, so a teacher or
+    parent can print it (or copy it by hand) for offline practice."""
+    rows = mistake_notebook(get_db(), session["user_id"])
+    user = get_db().execute(
+        "SELECT full_name, grade FROM users WHERE id = ?",
+        (session["user_id"],),
+    ).fetchone()
+    return render_template("mistakes_print.html", mistakes=rows, user=user)
+
+
+@bp.route("/bookmarks")
+@login_required
+def bookmarks():
+    rows = get_db().execute(
+        "SELECT l.*, b.created_at FROM bookmarks b"
+        " JOIN lessons l ON l.id = b.lesson_id"
+        " WHERE b.user_id = ? ORDER BY b.created_at DESC",
+        (session["user_id"],),
+    ).fetchall()
+    return render_template("bookmarks.html", lessons=rows)
+
+
+@bp.route("/lesson/<int:lesson_id>/bookmark", methods=["POST"])
+@login_required
+def toggle_bookmark(lesson_id):
+    db = get_db()
+    if db.execute(
+        "SELECT id FROM lessons WHERE id = ?", (lesson_id,)
+    ).fetchone() is None:
+        flash("Lesson not found.")
+        return redirect(url_for("main.lessons"))
+    existing = db.execute(
+        "SELECT 1 FROM bookmarks WHERE user_id = ? AND lesson_id = ?",
+        (session["user_id"], lesson_id),
+    ).fetchone()
+    if existing:
+        db.execute(
+            "DELETE FROM bookmarks WHERE user_id = ? AND lesson_id = ?",
+            (session["user_id"], lesson_id),
+        )
+        flash("Bookmark removed.")
+    else:
+        db.execute(
+            "INSERT OR IGNORE INTO bookmarks (user_id, lesson_id)"
+            " VALUES (?, ?)",
+            (session["user_id"], lesson_id),
+        )
+        flash("⭐ Lesson saved to your bookmarks.")
+    db.commit()
+    return redirect(request.referrer or url_for("main.lesson",
+                                                lesson_id=lesson_id))
 
 
 @bp.route("/exam/<int:grade>", methods=["GET", "POST"])

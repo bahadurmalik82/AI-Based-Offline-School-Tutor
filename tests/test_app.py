@@ -1598,3 +1598,65 @@ def test_phase6_young_mode_css_big_targets(client):
                   css)
     assert m and float(m.group(1)) * 16 >= 20, "button text must be >= 20px"
     assert "width: 100%" in css  # full-width buttons on small screens
+
+
+# --- Phase 16: Mistake Notebook + bookmarks -----------------------------
+
+def _answer_one(client, lesson_id, choice):
+    r = client.get(f"/quiz/{lesson_id}")
+    m = re.search(r'name="question_id" value="(\d+)"', r.data.decode())
+    assert m
+    return client.post(
+        f"/quiz/{lesson_id}/answer",
+        data={"question_id": m.group(1), "choice": choice},
+        follow_redirects=True,
+    ), int(m.group(1))
+
+
+def test_mistake_notebook_collects_and_clears(client):
+    c, db_path = client
+    _register(c)
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    # Answer the first quiz question deliberately wrong.
+    r = c.get("/quiz/1")
+    qid = int(re.search(r'name="question_id" value="(\d+)"',
+                        r.data.decode()).group(1))
+    correct = conn.execute(
+        "SELECT correct FROM questions WHERE id=?", (qid,)).fetchone()[0]
+    wrong_choice = next(x for x in "ABCD" if x != correct)
+    c.post("/quiz/1/answer",
+           data={"question_id": qid, "choice": wrong_choice},
+           follow_redirects=True)
+    body = c.get("/mistakes").data.decode()
+    assert "Printable worksheet" in body
+    assert "Answer key" in c.get("/mistakes/print").data.decode()
+    # Answering it correctly removes it from the notebook.
+    uid = conn.execute("SELECT id FROM users LIMIT 1").fetchone()[0]
+    conn.execute(
+        "INSERT INTO answers (user_id, question_id, subject, difficulty,"
+        " correct, accuracy_before, streak_before, level_before)"
+        " SELECT user_id, question_id, subject, difficulty, 1,"
+        " accuracy_before, streak_before, level_before FROM answers"
+        " WHERE question_id=? LIMIT 1", (qid,))
+    conn.commit()
+    from app.ml import mistake_notebook
+    assert qid not in [m["question_id"]
+                       for m in mistake_notebook(conn, uid)]
+
+
+def test_bookmarks_toggle_and_list(client):
+    c, _ = client
+    _register(c)
+    r = c.get("/bookmarks")
+    assert "No bookmarks yet" in r.data.decode()
+    c.post("/lesson/1/bookmark", follow_redirects=True)
+    r = c.get("/bookmarks")
+    assert "Open lesson" in r.data.decode()
+    assert "No bookmarks yet" not in r.data.decode()
+    # Toggling again removes it; other users never see it.
+    c.post("/lesson/1/bookmark", follow_redirects=True)
+    assert "No bookmarks yet" in c.get("/bookmarks").data.decode()
+    c.get("/logout")
+    _register(c, username="bilal")
+    assert "No bookmarks yet" in c.get("/bookmarks").data.decode()

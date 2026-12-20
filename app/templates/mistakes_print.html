@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Mistake Worksheet — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass worksheet">
+  <h1>📕 Mistake Worksheet</h1>
+  <p><b>{{ user.full_name }}</b>{% if user.grade %} · Class {{ user.grade }}{% endif %}
+  · {{ mistakes|length }} question{{ 's' if mistakes|length != 1 }}</p>
+  <p class="no-print">Print this page (Ctrl+P) or copy the questions into
+  your notebook. Answers are at the end — no peeking! 👀</p>
+  {% if mistakes %}
+  <ol class="worksheet-questions">
+    {% for m in mistakes %}
+    <li>
+      <p><b>{{ m.question }}</b> <span class="mistake-meta">({{ m.subject }} — {{ m.lesson_title }})</span></p>
+      <p>A. {{ m.option_a }}&nbsp;&nbsp; B. {{ m.option_b }}&nbsp;&nbsp;
+         C. {{ m.option_c }}&nbsp;&nbsp; D. {{ m.option_d }}</p>
+      <p class="answer-line">My answer: ______</p>
+    </li>
+    {% endfor %}
+  </ol>
+  <div class="answer-key">
+    <h2>Answer key (for teacher / parent)</h2>
+    <ol>
+      {% for m in mistakes %}
+      <li><b>{{ m.correct }}</b> — {{ m.explanation }}</li>
+      {% endfor %}
+    </ol>
+  </div>
+  {% else %}
+  <p>🎉 No mistakes to practise — notebook empty.</p>
+  {% endif %}
+</div>
+{% endblock %}
