@@ -1660,3 +1660,71 @@ def test_bookmarks_toggle_and_list(client):
     c.get("/logout")
     _register(c, username="bilal")
     assert "No bookmarks yet" in c.get("/bookmarks").data.decode()
+
+
+def test_study_plan_route_and_logic(client):
+    from datetime import date, timedelta
+    c, db_path = client
+    _register(c)
+    assert "Tell me your exam date" in c.get("/plan").data.decode()
+    exam = date.today() + timedelta(days=5)
+    r = c.post("/plan", data={"exam_date": exam.isoformat()},
+               follow_redirects=True)
+    body = r.data.decode()
+    assert "5 days" in body and "Today" in body
+    # Past dates are rejected, never stored.
+    past = (date.today() - timedelta(days=1)).isoformat()
+    c.post("/plan", data={"exam_date": past}, follow_redirects=True)
+    conn = sqlite3.connect(db_path)
+    stored = conn.execute("SELECT exam_date FROM users LIMIT 1").fetchone()[0]
+    assert stored == exam.isoformat()
+    # Logic: last day is revision-only, weak subjects appear.
+    from app.ml import study_plan
+    conn.row_factory = sqlite3.Row
+    uid = conn.execute("SELECT id FROM users LIMIT 1").fetchone()[0]
+    p = study_plan(conn, uid, 5, exam)
+    assert p["days_left"] == 5 and len(p["days"]) == 5
+    assert p["days"][-1]["subjects"] == []
+    assert p["days"][0]["subjects"]
+
+
+def test_phase18_difficulty_adaptation():
+    from app.ml import Engine, _recent_weighted_accuracy
+    e = Engine()  # cold start: accuracy rule, no model yet
+    assert e.choose_difficulty(0.95, 3, 5, "Maths", True) == 3
+    assert e.choose_difficulty(0.65, 1, 5, "Maths", True) == 2
+    assert e.choose_difficulty(0.30, 0, 5, "Maths", False) == 1
+    # Difficulty-weighted mastery: hard-right beats easy-right history.
+    easy = _recent_weighted_accuracy([1, 0], [1, 1])
+    hard = _recent_weighted_accuracy([1, 0], [3, 1])
+    assert hard > easy
+    assert _recent_weighted_accuracy([1, 1], [3, 3]) == 1.0
+    assert _recent_weighted_accuracy([0, 0], [3, 3]) == 0.0
+
+
+def test_phase19_security_headers_and_csrf_origin(client):
+    c, _ = client
+    r = c.get("/")
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert r.headers["X-Frame-Options"] == "DENY"
+    assert "default-src 'self'" in r.headers["Content-Security-Policy"]
+    # Cross-site POST (foreign Origin) is refused; same-site is fine.
+    r = c.post("/login", data={"username": "x", "password": "y"},
+               headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+    r = c.post("/login", data={"username": "x", "password": "y"},
+               headers={"Origin": "http://localhost"})
+    assert r.status_code == 200
+
+
+def test_phase19_login_throttle(client):
+    c, _ = client
+    _register(c)
+    c.get("/logout")
+    for _ in range(8):
+        c.post("/login", data={"username": "ayesha",
+                               "password": "wrong-password"})
+    r = c.post("/login", data={"username": "ayesha",
+                               "password": "secret123"},
+               follow_redirects=True)
+    assert "Too many wrong tries" in r.data.decode()

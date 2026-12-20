@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ t.plan }} — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass">
+  <h1>📅 {{ t.plan }}</h1>
+  {% if plan and plan.days_left > 0 %}
+  <p class="countdown">⏳ <b>{{ plan.days_left }} day{{ 's' if plan.days_left != 1 }}</b>
+  until your exam on <b>{{ exam_date }}</b>. Small steps every day beat
+  one big panic at the end. 💪</p>
+  {% elif plan and plan.days_left == 0 %}
+  <p class="countdown">🎓 <b>Exam day is today!</b> Light revision, eat well,
+  and trust your practice. Good luck!</p>
+  {% else %}
+  <p>Tell me your exam date and I will make a day-by-day plan from your
+  weakest subjects first — using your real answers, not guesses.</p>
+  {% endif %}
+  <form method="post" class="plan-form">
+    <label>Exam date
+      <input type="date" name="exam_date" min="{{ today }}"
+             value="{{ exam_date or '' }}">
+    </label>
+    <button class="btn btn-small" type="submit">Save &amp; make my plan</button>
+    {% if exam_date %}<button class="btn btn-small btn-ghost" type="submit"
+      name="exam_date" value="">Clear date</button>{% endif %}
+  </form>
+  {% if plan and plan.days %}
+  {% for d in plan.days %}
+  <article class="plan-day{% if d.is_today %} plan-today{% endif %}">
+    <h3>{{ d.date }}{% if d.is_today %} · Today{% endif %}</h3>
+    {% if d.note %}<p>{{ d.note }}</p>{% endif %}
+    {% if d.subjects %}
+    <ul>
+      {% for s in d.subjects %}
+      <li>{{ subject_icons.get(s.subject, '📚') }} <b>{{ s.subject }}</b>
+        {% if s.mastery is not none %}({{ (s.mastery * 100)|round|int }}% so far){% else %}(not started yet){% endif %}
+        {% if s.lesson_id %}— <a href="{{ url_for('main.lesson', lesson_id=s.lesson_id) }}">{{ s.lesson_title }}</a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if d.is_today %}
+    <p>Daily jobs:
+      {% if d.due_reviews %}<a href="{{ url_for('main.revise') }}">🔁 {{ d.due_reviews }} revision{{ 's' if d.due_reviews != 1 }} due</a>{% else %}no revisions due{% endif %}
+      · {% if d.mistakes %}<a href="{{ url_for('main.mistakes') }}">📕 {{ d.mistakes }} mistake{{ 's' if d.mistakes != 1 }} to fix</a>{% else %}mistake notebook empty 🎉{% endif %}
+    </p>
+    {% endif %}
+  </article>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

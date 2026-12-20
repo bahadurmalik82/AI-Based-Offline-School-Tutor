@@ -148,17 +148,43 @@ class Engine:
         )
         return round(float(self.predictor.predict_proba(x)[0][1]), 2)
 
-    def choose_difficulty(self, accuracy, streak, level, subject, last_correct):
-        """Next difficulty 1-3. Falls back to the student's level."""
-        if self.difficulty_tree is None:
-            return max(1, min(3, level))
-        x = np.array(
-            [[level, accuracy, streak, level, SUBJECTS.get(subject, 0)]],
-            dtype=float,
-        )
-        # The tree was trained on [difficulty, accuracy, streak, level,
-        # subject] -> next difficulty; feed the current level as difficulty.
-        return int(self.difficulty_tree.predict(x)[0])
+    # Target success probability for the next question: hard enough to
+    # stretch the student, easy enough to keep them going (the classic
+    # "zone of proximal development" sweet spot in tutoring research).
+    TARGET_P_CORRECT = 0.70
+
+    def choose_difficulty(self, accuracy, streak, level, subject,
+                          last_correct, current_difficulty=None):
+        """Next difficulty 1-3, adapted to this student.
+
+        Best case (predictor trained on real answers): pick the
+        difficulty whose predicted P(correct) is closest to
+        TARGET_P_CORRECT. Otherwise the difficulty tree, fed the
+        difficulty just attempted. Cold start (no model yet): a simple
+        accuracy rule so a brand-new student still gets sensible
+        questions instead of a fixed level."""
+        if self.predictor is not None:
+            best, best_gap = 1, None
+            for d in (1, 2, 3):
+                p = self.predict_next_correct(d, accuracy, streak,
+                                              level, subject)
+                gap = abs(p - self.TARGET_P_CORRECT)
+                if best_gap is None or gap < best_gap:
+                    best, best_gap = d, gap
+            return best
+        if self.difficulty_tree is not None:
+            cur = current_difficulty or max(1, min(3, level))
+            x = np.array(
+                [[cur, accuracy, streak, level,
+                  SUBJECTS.get(subject, 0)]],
+                dtype=float,
+            )
+            return int(self.difficulty_tree.predict(x)[0])
+        if accuracy >= 0.8 and streak >= 2:
+            return 3
+        if accuracy >= 0.55:
+            return 2
+        return 1
 
     def group_students(self, db):
         """Return {user_id: 'Beginner'|'Developing'|'Strong'}."""
@@ -237,17 +263,23 @@ def mastery_band(mastery, n_answers):
     return BAND_LEARNING
 
 
-def _recent_weighted_accuracy(correct_flags):
+def _recent_weighted_accuracy(correct_flags, difficulties=None):
     """Mastery score (0-1) from a topic's answers in chronological
     order. Later answers count more: the i-th answer (1-based) gets
     weight i, so a student who struggled at first and then got it
     right scores higher than one who got lucky early and faded. This
     is deliberately simple and testable — no hidden parameters."""
-    total_weight = 0
+    total_weight = 0.0
     weighted = 0.0
     for i, correct in enumerate(correct_flags, start=1):
-        total_weight += i
-        weighted += i * correct
+        # Harder questions count a little more (difficulty 3 weighs
+        # 1.5x difficulty 1): getting a hard question right is stronger
+        # evidence of mastery than an easy one, and missing a hard one
+        # is weaker evidence against. All-right stays 1.0, all-wrong 0.
+        d = difficulties[i - 1] if difficulties else 1
+        w = i * (1 + 0.25 * (max(1, min(3, d)) - 1))
+        total_weight += w
+        weighted += w * correct
     if total_weight == 0:
         return None
     return round(weighted / total_weight, 3)
@@ -270,7 +302,7 @@ def compute_mastery(db, user_id, grade=None):
     student has actually answered appear.
     """
     rows = db.execute(
-        "SELECT a.correct, a.subject, q.lesson_id FROM answers a"
+        "SELECT a.correct, a.difficulty, a.subject, q.lesson_id" " FROM answers a"
         " JOIN questions q ON q.id = a.question_id"
         " WHERE a.user_id = ? AND a.is_synthetic = 0 ORDER BY a.id",
         (user_id,),
@@ -278,8 +310,10 @@ def compute_mastery(db, user_id, grade=None):
     by_lesson = {}
     by_subject = {}
     for r in rows:
-        by_lesson.setdefault(r["lesson_id"], []).append(r["correct"])
-        by_subject.setdefault(r["subject"], []).append(r["correct"])
+        by_lesson.setdefault(r["lesson_id"], []).append(
+            (r["correct"], r["difficulty"]))
+        by_subject.setdefault(r["subject"], []).append(
+            (r["correct"], r["difficulty"]))
 
     if grade is not None:
         lessons = db.execute(
@@ -301,8 +335,10 @@ def compute_mastery(db, user_id, grade=None):
 
     lesson_list = []
     for r in lessons:
-        flags = by_lesson.get(r["id"], [])
-        mastery = _recent_weighted_accuracy(flags)
+        pairs = by_lesson.get(r["id"], [])
+        flags = [c for c, _ in pairs]
+        mastery = _recent_weighted_accuracy(
+            flags, [d for _, d in pairs])
         lesson_list.append({
             "lesson_id": r["id"], "subject": r["subject"],
             "title": r["title"], "sort_order": r["sort_order"],
@@ -311,8 +347,10 @@ def compute_mastery(db, user_id, grade=None):
         })
     subject_list = []
     for subject in subjects:
-        flags = by_subject.get(subject, [])
-        mastery = _recent_weighted_accuracy(flags)
+        pairs = by_subject.get(subject, [])
+        flags = [c for c, _ in pairs]
+        mastery = _recent_weighted_accuracy(
+            flags, [d for _, d in pairs])
         subject_list.append({
             "subject": subject, "mastery": mastery, "n": len(flags),
             "band": mastery_band(mastery, len(flags)),
@@ -544,3 +582,64 @@ def mistake_notebook(db, user_id, limit=50):
         (user_id, limit),
     ).fetchall()
     return rows
+
+
+def study_plan(db, user_id, grade, exam_date, today=None):
+    """A day-by-day study plan from today until the student's exam.
+
+    Built only from real data: subjects are ordered weakest-first by
+    mastery (subjects never attempted count as weakest — unknown is
+    riskier than known-weak), then dealt round-robin across the days
+    left so weak subjects come back most often. Each day gets up to
+    two subjects with their first unmastered lesson, plus the standing
+    daily jobs (due reviews + mistake notebook). The last day is kept
+    light: revision only, no new lessons.
+
+    Returns {"days_left": int, "days": [{date, subjects, note}]}.
+    exam_date/today are datetime.date objects."""
+    today = today or date.today()
+    days_left = (exam_date - today).days
+    mastery = compute_mastery(db, user_id, grade)
+    subjects = sorted(
+        mastery["subjects"],
+        key=lambda s: (s["mastery"] if s["mastery"] is not None else -1.0),
+    )
+    first_lesson = {}
+    for lesson in sorted(mastery["lessons"], key=lambda l: l["sort_order"]):
+        if lesson["band"] != BAND_MASTERED and \
+                lesson["subject"] not in first_lesson:
+            first_lesson[lesson["subject"]] = lesson
+    due_n = len(due_reviews(db, user_id, limit=100, today=today))
+    mistakes_n = len(mistake_notebook(db, user_id))
+    days = []
+    study_days = max(days_left, 0)
+    for i in range(study_days):
+        day = today + timedelta(days=i)
+        is_last = i == study_days - 1
+        todays = []
+        if subjects and not is_last:
+            # Weakest subjects repeat most: weight by rank.
+            picks = [subjects[(i * 2) % len(subjects)],
+                     subjects[(i * 2 + 1) % len(subjects)]]
+            seen = set()
+            for s in picks:
+                if s["subject"] in seen:
+                    continue
+                seen.add(s["subject"])
+                lesson = first_lesson.get(s["subject"])
+                todays.append({
+                    "subject": s["subject"],
+                    "mastery": s["mastery"], "band": s["band"],
+                    "lesson_id": lesson["lesson_id"] if lesson else None,
+                    "lesson_title": lesson["title"] if lesson else None,
+                })
+        days.append({
+            "date": day.isoformat(), "is_today": i == 0,
+            "subjects": todays,
+            "note": ("Light revision only — sleep early! 🌙" if is_last
+                     else None),
+            "due_reviews": due_n if i == 0 else None,
+            "mistakes": mistakes_n if i == 0 else None,
+        })
+    return {"days_left": days_left, "days": days,
+            "due_reviews": due_n, "mistakes": mistakes_n}

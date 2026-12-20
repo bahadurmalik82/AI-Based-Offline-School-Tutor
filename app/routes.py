@@ -2,7 +2,8 @@
 and the ML adaptive engine (Phase 3) plug in here.
 """
 import random
-from datetime import date
+import re
+from datetime import date, timedelta
 from functools import wraps
 
 from flask import (
@@ -14,7 +15,7 @@ from .database import generate_link_code, get_db
 from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .ml import (
     answers_per_day, compute_mastery, due_reviews, get_engine,
-    mistake_notebook, recommendations, schedule_review,
+    mistake_notebook, recommendations, schedule_review, study_plan,
     student_mastery_summary,
 )
 from .pictures import CATEGORIES, PICTURE_ITEMS, pick_round
@@ -102,14 +103,35 @@ def parent_required(view):
 @bp.route("/")
 def home():
     announcements = []
+    dash = None
     if "user_id" in session:
+        db = get_db()
+        uid = session["user_id"]
+        user = db.execute("SELECT grade, exam_date FROM users WHERE id = ?",
+                          (uid,)).fetchone()
+        days_left = None
+        if user and user["exam_date"]:
+            try:
+                days_left = (date.fromisoformat(user["exam_date"])
+                             - date.today()).days
+            except ValueError:
+                days_left = None
+        dash = {
+            "mistakes": len(mistake_notebook(db, uid)),
+            "bookmarks": db.execute(
+                "SELECT COUNT(*) c FROM bookmarks WHERE user_id = ?",
+                (uid,)).fetchone()["c"],
+            "due": len(due_reviews(db, uid, limit=100)),
+            "days_left": days_left,
+        }
         announcements = get_db().execute(
             "SELECT a.id, a.title, a.body, a.created_at,"
             " u.full_name AS teacher_name FROM announcements a"
             " JOIN users u ON u.id = a.teacher_id"
             " ORDER BY a.created_at DESC, a.id DESC LIMIT 5"
         ).fetchall()
-    return render_template("home.html", announcements=announcements)
+    return render_template("home.html", announcements=announcements,
+                           dash=dash)
 
 
 def _latest_announcements(db, limit=5):
@@ -188,8 +210,11 @@ def register():
                 grade = int(request.form.get("grade", "3"))
             except ValueError:
                 grade = 0
-        if not username or not full_name or len(password) < 8:
-            flash("Please fill in every box. Password needs at least 8 characters.")
+        if not re.fullmatch(r"[a-z0-9_]{3,30}", username) \
+                or not full_name or len(full_name) > 80 \
+                or len(password) < 8:
+            flash("Username: 3-30 letters, numbers or _. "
+                  "Password needs at least 8 characters.")
         elif role == "student" and grade not in range(1, 13):
             flash("Pick a class from 1 to 12.")
         elif db.execute(
@@ -208,6 +233,7 @@ def register():
                     "INSERT INTO progress (user_id) VALUES (?)", (cur.lastrowid,)
                 )
             db.commit()
+            session.clear()  # fresh session id after privilege change
             session["user_id"] = cur.lastrowid
             session["username"] = username
             session["role"] = role
@@ -227,10 +253,30 @@ def login():
     if request.method == "POST":
         username = request.form.get("username", "").strip().lower()
         password = request.form.get("password", "")
-        user = get_db().execute(
+        db = get_db()
+        # Brute-force throttle: 8 failed tries in 15 minutes locks the
+        # username briefly (shared classroom laptops included).
+        failures = db.execute(
+            "SELECT COUNT(*) c FROM login_attempts WHERE username = ?"
+            " AND success = 0"
+            " AND attempted_at >= datetime('now', '-15 minutes')",
+            (username,),
+        ).fetchone()["c"]
+        if failures >= 8:
+            flash("Too many wrong tries — wait 15 minutes and try again.")
+            return render_template("login.html")
+        user = db.execute(
             "SELECT * FROM users WHERE username = ?", (username,)
         ).fetchone()
         if user and check_password_hash(user["password_hash"], password):
+            db.execute(
+                "INSERT INTO login_attempts (username, success)"
+                " VALUES (?, 1)", (username,))
+            db.commit()
+            lang = session.get("lang")
+            session.clear()  # fresh session id after privilege change
+            if lang:
+                session["lang"] = lang
             session["user_id"] = user["id"]
             session["username"] = user["username"]
             session["role"] = user["role"]
@@ -241,6 +287,10 @@ def login():
             if user["role"] == "parent":
                 return redirect(url_for("main.parent_children"))
             return redirect(url_for("main.lessons"))
+        db.execute(
+            "INSERT INTO login_attempts (username, success) VALUES (?, 0)",
+            (username,))
+        db.commit()
         flash("Wrong username or password — try again.")
     return render_template("login.html")
 
@@ -728,15 +778,27 @@ def _next_question(db, lesson_id, user_id):
     lesson = db.execute(
         "SELECT * FROM lessons WHERE id = ?", (lesson_id,)
     ).fetchone()
-    acc = (
-        prog["total_correct"] / prog["total_answered"]
-        if prog["total_answered"]
-        else 0.5
-    )
+    # Adapt to THIS subject, not the student's global average: a child
+    # strong in Maths but weak in English needs easy English questions.
+    recent = db.execute(
+        "SELECT correct, difficulty FROM answers WHERE user_id = ?"
+        " AND subject = ? AND is_synthetic = 0 ORDER BY id DESC LIMIT 10",
+        (user_id, lesson["subject"]),
+    ).fetchall()
+    if recent:
+        acc = sum(r["correct"] for r in recent) / len(recent)
+        current_difficulty = recent[0]["difficulty"]
+    else:
+        acc = (
+            prog["total_correct"] / prog["total_answered"]
+            if prog["total_answered"] else 0.5
+        )
+        current_difficulty = None
     engine = get_engine(db)
     want = engine.choose_difficulty(
         acc, prog["streak"], lesson["level"], lesson["subject"],
         last_correct=prog["streak"] > 0,
+        current_difficulty=current_difficulty,
     )
     rows = db.execute(
         "SELECT * FROM questions WHERE lesson_id = ? ORDER BY id", (lesson_id,)
@@ -995,6 +1057,53 @@ def toggle_bookmark(lesson_id):
     db.commit()
     return redirect(request.referrer or url_for("main.lesson",
                                                 lesson_id=lesson_id))
+
+
+@bp.route("/plan", methods=["GET", "POST"])
+@login_required
+def plan():
+    """Exam countdown + study plan: the student sets their exam date
+    once; the plan spreads their weakest subjects across the days
+    left. No date set -> a friendly form, never an invented date."""
+    db = get_db()
+    user = db.execute("SELECT * FROM users WHERE id = ?",
+                      (session["user_id"],)).fetchone()
+    if request.method == "POST":
+        raw = request.form.get("exam_date", "").strip()
+        if not raw:
+            db.execute("UPDATE users SET exam_date = NULL WHERE id = ?",
+                       (session["user_id"],))
+            db.commit()
+            flash("Exam date cleared.")
+            return redirect(url_for("main.plan"))
+        try:
+            exam = date.fromisoformat(raw)
+        except ValueError:
+            flash("That date does not look right — pick it from the calendar.")
+            return redirect(url_for("main.plan"))
+        if exam < date.today():
+            flash("That date has already passed — pick your next exam date.")
+            return redirect(url_for("main.plan"))
+        if exam > date.today() + timedelta(days=366):
+            flash("That is more than a year away — check the year.")
+            return redirect(url_for("main.plan"))
+        db.execute("UPDATE users SET exam_date = ? WHERE id = ?",
+                   (exam.isoformat(), session["user_id"]))
+        db.commit()
+        flash(f"📅 Exam date saved: {exam.isoformat()}. Your plan is ready!")
+        return redirect(url_for("main.plan"))
+    plan_data = None
+    exam_date = None
+    if user["exam_date"]:
+        try:
+            exam_date = date.fromisoformat(user["exam_date"])
+        except ValueError:
+            exam_date = None
+    if exam_date is not None:
+        plan_data = study_plan(db, session["user_id"], user["grade"],
+                               exam_date)
+    return render_template("plan.html", exam_date=exam_date,
+                           plan=plan_data, today=date.today())
 
 
 @bp.route("/exam/<int:grade>", methods=["GET", "POST"])

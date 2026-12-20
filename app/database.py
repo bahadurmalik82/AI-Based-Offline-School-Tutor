@@ -142,6 +142,15 @@ CREATE INDEX IF NOT EXISTS idx_answers_user_time ON answers(user_id, answered_at
 CREATE INDEX IF NOT EXISTS idx_questions_lesson ON questions(lesson_id);
 CREATE INDEX IF NOT EXISTS idx_lessons_level ON lessons(level, subject, sort_order);
 
+CREATE TABLE IF NOT EXISTS login_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL,
+    success INTEGER NOT NULL DEFAULT 0,
+    attempted_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_user
+    ON login_attempts(username, attempted_at);
+
 CREATE TABLE IF NOT EXISTS announcements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     teacher_id INTEGER NOT NULL REFERENCES users(id),
@@ -233,6 +242,9 @@ def init_db():
     cols = [r[1] for r in db.execute("PRAGMA table_info(progress)").fetchall()]
     if cols and "last_active" not in cols:
         db.execute("ALTER TABLE progress ADD COLUMN last_active TEXT")
+    ucols = [r[1] for r in db.execute("PRAGMA table_info(users)").fetchall()]
+    if ucols and "exam_date" not in ucols:
+        db.execute("ALTER TABLE users ADD COLUMN exam_date TEXT")
     _migrate_link_codes(db)
     _migrate_remove_demo_and_synthetic(db)
     db.commit()

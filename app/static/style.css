@@ -365,3 +365,46 @@ body.dark .lesson-card { background: rgba(30, 41, 59, 0.65); }
   .panel.glass { box-shadow: none; border: none; background: #fff; backdrop-filter: none; }
   .answer-key { page-break-before: always; }
 }
+.countdown { font-size: 1.15rem; }
+.plan-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin: 14px 0; }
+.plan-day {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--glass-border); border-radius: 14px;
+  padding: 14px 18px; margin: 12px 0;
+}
+body.dark .plan-day { background: rgba(30, 41, 59, 0.55); }
+.plan-day h3 { margin: 0 0 8px; }
+.plan-today { border-left: 6px solid var(--accent); }
+
+/* --- Phase 20: UI polish (dashboard, focus, motion, small screens) --- */
+.dash-grid {
+  display: grid; gap: 14px; margin-top: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.dash-card {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 18px 12px; text-decoration: none; color: var(--ink);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.dash-card:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+.dash-card b { font-size: 1.9rem; line-height: 1.1; }
+.dash-card span:last-child { color: var(--ink-soft); font-size: 0.9rem; text-align: center; }
+.dash-icon { font-size: 1.6rem; }
+a:focus-visible, button:focus-visible, input:focus-visible,
+select:focus-visible, .option:focus-visible {
+  outline: 3px solid var(--accent-2); outline-offset: 2px;
+}
+.card { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+a:hover > .card { transform: translateY(-3px); box-shadow: var(--shadow); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@media (max-width: 640px) {
+  .dash-grid { grid-template-columns: repeat(2, 1fr); }
+  .panel { padding: 20px 16px; }
+  .mistake-card { padding: 14px; }
+}
