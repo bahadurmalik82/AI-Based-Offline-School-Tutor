@@ -90,6 +90,23 @@
   {% endif %}
   <p class="muted">Groups come from K-Means on each student's accuracy, difficulty and practice count: Beginner / Developing / Strong.</p>
 </div>
+<div class="panel glass">
+  <h2>🛠️ Maintenance — backup &amp; restore</h2>
+  <p class="muted">All student data lives in one database file on this
+  computer. Download a backup regularly and keep it somewhere safe
+  (USB stick, another folder). Restoring replaces the current data
+  with the backup — the current database is kept automatically as a
+  <code>tutor-pre-restore-…</code> file first, so it can be undone.</p>
+  <p><a class="btn" href="{{ url_for('main.teacher_backup') }}">⬇️ Download database backup (.db)</a></p>
+  <form method="post" action="{{ url_for('main.teacher_restore') }}"
+        enctype="multipart/form-data"
+        onsubmit="return confirm('Restore this backup? Current data will be replaced (a safety copy is kept first).');">
+    <label>Restore from a backup file
+      <input type="file" name="backup_file" accept=".db" required>
+    </label>
+    <button class="btn btn-ghost" type="submit">Restore backup</button>
+  </form>
+</div>
 <script>
   window.addEventListener('load', function () {
     document.querySelectorAll('.bar[data-w]').forEach(function (b) {

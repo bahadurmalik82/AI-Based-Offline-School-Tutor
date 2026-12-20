@@ -1912,3 +1912,60 @@ def test_phase23_parent_weekly_summary_and_report(client):
     _register_parent(c, username="other_parent")
     r = c.get(f"/parent/report/{child['id']}", follow_redirects=True)
     assert "not linked to your account" in r.data.decode()
+
+
+def test_phase24_friendly_404(client):
+    c, _ = client
+    r = c.get("/no-such-page-here")
+    assert r.status_code == 404
+    body = r.data.decode()
+    assert "Page not found" in body and "Offline School Tutor" in body
+
+
+def test_phase24_export_my_answers_csv(client):
+    c, _ = client
+    _register(c)
+    _answer_all(c, lesson_id=1)
+    r = c.get("/progress/export.csv")
+    assert r.status_code == 200
+    assert r.mimetype == "text/csv"
+    lines = r.data.decode().strip().splitlines()
+    assert lines[0] == "answered_at,subject,lesson,question,difficulty,correct"
+    assert len(lines) == 5  # header + 4 real answers, nobody else's
+    # Another student exports only their own (empty) record.
+    c.get("/logout")
+    _register(c, username="bilal")
+    lines = c.get("/progress/export.csv").data.decode().strip().splitlines()
+    assert len(lines) == 1
+
+
+def test_phase24_teacher_backup_and_restore(client):
+    import io
+    c, db_path = client
+    _register_teacher(c)
+    # Backup downloads a real SQLite file.
+    r = c.get("/teacher/backup.db")
+    assert r.status_code == 200
+    assert r.data[:16] == b"SQLite format 3\x00"
+    backup = r.data
+    # A junk file is refused and changes nothing.
+    r = c.post("/teacher/restore",
+               data={"backup_file": (io.BytesIO(b"not a database"),
+                                     "junk.db")},
+               content_type="multipart/form-data",
+               follow_redirects=True)
+    assert "not a tutor backup" in r.data.decode()
+    # Restoring the real backup works and keeps a safety copy.
+    r = c.post("/teacher/restore",
+               data={"backup_file": (io.BytesIO(backup), "backup.db")},
+               content_type="multipart/form-data",
+               follow_redirects=True)
+    assert "Backup restored" in r.data.decode()
+    import glob
+    import os
+    assert glob.glob(os.path.join(os.path.dirname(db_path),
+                                  "tutor-pre-restore-*.db"))
+    # Students cannot back up or restore.
+    _register(c, username="ayesha")
+    r = c.get("/teacher/backup.db", follow_redirects=True)
+    assert "Only teachers" in r.data.decode()

@@ -2,6 +2,7 @@
 {% block title %}My Progress — Offline School Tutor{% endblock %}
 {% block content %}
 <h1>My progress ⭐</h1>
+<p><a class="btn btn-small btn-ghost" href="{{ url_for('main.export_progress_csv') }}">⬇️ Download my answers (CSV)</a></p>
 {% if role == 'student' and link_code %}
 <div class="panel glass">
   <h2>🔗 Link your parent</h2>

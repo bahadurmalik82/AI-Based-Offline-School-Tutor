@@ -1,18 +1,25 @@
 """Routes: auth, lessons, quiz, progress. Teacher dashboard (Phase 4)
 and the ML adaptive engine (Phase 3) plug in here.
 """
+import csv
+import io
+import os
 import random
 import re
+import shutil
+import sqlite3
+import tempfile
 import time
 from datetime import date, timedelta
 from functools import wraps
 
 from flask import (
-    Blueprint, flash, g, redirect, render_template, request, session, url_for,
+    Blueprint, Response, current_app, flash, g, redirect,
+    render_template, request, send_file, session, url_for,
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .database import generate_link_code, get_db
+from .database import close_db, generate_link_code, get_db, init_db
 from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .ml import (
     activity_streak, answers_per_day, compute_mastery, due_reviews,
@@ -1657,3 +1664,106 @@ def teacher():
         "announcements": my_announcements,
     }
     return render_template("teacher.html", stats=stats)
+
+
+@bp.route("/progress/export.csv")
+@login_required
+def export_progress_csv():
+    """Download my own answers as CSV — for a teacher, a parent, or
+    keeping a record when moving computers. Only my rows, ever."""
+    rows = get_db().execute(
+        "SELECT a.answered_at, a.subject, l.title AS lesson,"
+        " q.question, a.difficulty, a.correct FROM answers a"
+        " JOIN questions q ON q.id = a.question_id"
+        " JOIN lessons l ON l.id = q.lesson_id"
+        " WHERE a.user_id = ? AND a.is_synthetic = 0 ORDER BY a.id",
+        (session["user_id"],),
+    ).fetchall()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["answered_at", "subject", "lesson", "question",
+                     "difficulty", "correct"])
+    for r in rows:
+        writer.writerow([r["answered_at"], r["subject"], r["lesson"],
+                         r["question"], r["difficulty"],
+                         "yes" if r["correct"] else "no"])
+    return Response(
+        buf.getvalue(), mimetype="text/csv",
+        headers={"Content-Disposition":
+                 "attachment; filename=my-progress.csv"},
+    )
+
+
+@bp.route("/teacher/backup.db")
+@login_required
+@teacher_required
+def teacher_backup():
+    """Download a consistent backup of the whole tutor database
+    (SQLite online-backup API, safe while the app is running).
+    Teacher-only: the file contains every student's data."""
+    src = sqlite3.connect(current_app.config["DATABASE"])
+    fd, tmp_path = tempfile.mkstemp(suffix="-tutor-backup.db")
+    os.close(fd)
+    try:
+        dest = sqlite3.connect(tmp_path)
+        with dest:
+            src.backup(dest)
+        dest.close()
+    finally:
+        src.close()
+    return send_file(
+        tmp_path, as_attachment=True,
+        download_name=f"tutor-backup-{date.today().isoformat()}.db",
+        mimetype="application/octet-stream",
+    )
+
+
+@bp.route("/teacher/restore", methods=["POST"])
+@login_required
+@teacher_required
+def teacher_restore():
+    """Restore the database from a backup file made by the button
+    above. The upload is validated (SQLite header + required tables)
+    before anything is touched, and the current database is kept
+    beside it as tutor-pre-restore-<timestamp>.db, so a mistaken
+    restore can always be undone by hand."""
+    request.max_content_length = 32_000_000  # backups outgrow form cap
+    upload = request.files.get("backup_file")
+    if upload is None or not upload.filename:
+        flash("Choose a backup .db file first.")
+        return redirect(url_for("main.teacher"))
+    fd, tmp_path = tempfile.mkstemp(suffix="-tutor-restore.db")
+    os.close(fd)
+    try:
+        upload.save(tmp_path)
+        with open(tmp_path, "rb") as fh:
+            header = fh.read(16)
+        if header != b"SQLite format 3\x00":
+            flash("That file is not a tutor backup — nothing changed.")
+            return redirect(url_for("main.teacher"))
+        check = sqlite3.connect(tmp_path)
+        try:
+            tables = {r[0] for r in check.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'")}
+        except sqlite3.DatabaseError:
+            tables = set()
+        check.close()
+        if not {"users", "lessons", "questions", "answers"} <= tables:
+            flash("That backup is missing tutor tables — nothing changed.")
+            return redirect(url_for("main.teacher"))
+        db_path = current_app.config["DATABASE"]
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        keep = os.path.join(os.path.dirname(db_path),
+                            f"tutor-pre-restore-{stamp}.db")
+        close_db()
+        if os.path.exists(db_path):
+            shutil.copy2(db_path, keep)
+        shutil.copy2(tmp_path, db_path)
+        init_db()  # migrations + seed check on the restored file
+        session.clear()
+        flash("✅ Backup restored. The previous database was kept as "
+              f"{os.path.basename(keep)} — log in again to continue.")
+        return redirect(url_for("main.login"))
+    finally:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)

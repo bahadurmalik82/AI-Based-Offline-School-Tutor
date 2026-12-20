@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass" style="text-align:center">
+  <div style="font-size:3rem">{{ '🧭' if code == 404 else '🛠️' }}</div>
+  <h1>{{ heading }}</h1>
+  <p class="muted">{{ message }}</p>
+  <p>
+    <a class="btn" href="{{ url_for('main.home') }}">🏠 Home</a>
+    <a class="btn btn-ghost" href="{{ url_for('main.lessons') }}">📚 Lessons</a>
+  </p>
+</div>
+{% endblock %}

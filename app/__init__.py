@@ -5,9 +5,10 @@ Runs fully offline: Flask + SQLite + scikit-learn, no internet needed.
 import os
 import secrets
 
-from flask import Flask, abort, request
+from flask import Flask, abort, render_template, request, session
 
 from .database import init_db
+from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .routes import bp
 
 
@@ -96,5 +97,34 @@ def create_app(test_config=None):
             "base-uri 'self'; form-action 'self'",
         )
         return resp
+
+    def _error_page(code, heading, message):
+        # App-level handlers run outside the blueprint, so the UI
+        # context processor does not fire — pass the same values.
+        lang = session.get("lang", "en")
+        return render_template(
+            "error.html", code=code, heading=heading, message=message,
+            t=get_labels(lang), lang=lang, lang_names=LANG_NAMES,
+            subject_icons=SUBJECT_ICONS, subject_blurbs=SUBJECT_BLURBS,
+            all_subjects=SUBJECTS,
+            simple_mode=session.get("simple_mode", False),
+            young_mode=False), code
+
+    @app.errorhandler(404)
+    def _not_found(_error):
+        return _error_page(
+            404,
+            "Page not found",
+            "That page does not exist here. Check the address, "
+            "or pick a lesson below.")
+
+    @app.errorhandler(500)
+    def _server_error(_error):
+        return _error_page(
+            500,
+            "Something went wrong",
+            "The tutor hit a problem. Your progress is saved "
+            "on this computer — try again, and if it keeps "
+            "happening, tell your teacher.")
 
     return app
