@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 {% block title %}My Children — Offline School Tutor{% endblock %}
 {% block content %}
-<h1>My children 👨‍👩‍👧</h1>
+<h1>{{ t.my_children }} 👨‍👩‍👧</h1>
 <p class="muted">Link your child's account to follow their progress. You can link more than one child.</p>
 
 <div class="panel glass form-narrow">
-  <h2>🔗 Link my child</h2>
+  <h2>🔗 {{ t.link_child }}</h2>
   <form method="post">
-    <label>Child's username</label>
+    <label>{{ t.child_username }}</label>
     <input name="child_username" placeholder="e.g. ayesha" required>
-    <label>Child's linking code</label>
+    <label>{{ t.child_code }}</label>
     <input name="link_code" placeholder="e.g. K7M2QX" maxlength="6" required>
     <p class="muted">Your child finds this 6-letter code on their progress page.</p>
-    <button class="btn" type="submit">Link my child →</button>
+    <button class="btn" type="submit">{{ t.link_child }} →</button>
   </form>
 </div>
 
 <div class="panel glass">
-  <h2>👧👦 Linked children</h2>
+  <h2>👧👦 {{ t.linked_children }}</h2>
   {% if children %}
   <table>
     <tr><th>Child</th><th>Class</th><th>Answered</th><th>Correct</th><th>Streak</th><th>Level</th><th>Mastery</th></tr>
@@ -33,7 +33,7 @@
   {% for c in children %}
   {% set w = weekly.get(c.id) %}
   <div class="weekly-card">
-    <h3>🗓️ {{ c.full_name }} — this week</h3>
+    <h3>🗓️ {{ c.full_name }} — {{ t.this_week }}</h3>
     {% if w.this_week.n %}
     <p>Answered <b>{{ w.this_week.n }} questions</b> on {{ w.this_week.active_days }}
     day{{ 's' if w.this_week.active_days != 1 }} · <b>{{ w.this_week.pct }}% correct</b>
@@ -49,7 +49,7 @@
     {% else %}
     <p class="muted">No answers in the last 7 days yet — a gentle reminder to study a little every day helps.</p>
     {% endif %}
-    <p><a class="btn btn-small" href="{{ url_for('main.parent_report', child_id=c.id) }}">🖨️ Printable weekly report</a></p>
+    <p><a class="btn btn-small" href="{{ url_for('main.parent_report', child_id=c.id) }}">🖨️ {{ t.printable_report }}</a></p>
   </div>
   {% endfor %}
   {% else %}

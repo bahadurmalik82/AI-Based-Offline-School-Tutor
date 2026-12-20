@@ -1739,7 +1739,7 @@ def test_phase21_mock_exam_flow_and_analysis(client):
     conn.row_factory = sqlite3.Row
     # Landing page offers the student's own board class.
     body = c.get("/mock").data.decode()
-    assert "Start my Class 10 mock" in body and "No mocks yet" in body
+    assert "Start mock" in body and "No mocks yet" in body
     # Non-board grades are refused.
     r = c.get("/mock/5", follow_redirects=True)
     assert "Classes 9, 10, 11 and 12" in r.data.decode()
@@ -2013,3 +2013,65 @@ def test_phase25_board_content_doubled_and_seed_idempotent(client):
     assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 544
     assert db.execute("SELECT COUNT(*) FROM answers").fetchone()[0] == 4
     db.close()
+
+
+# --- Phase 26: mock exam v2 (subject paper, negative marking, trend)
+#     + Urdu/Sindhi labels for mock/plan/parent pages ---
+
+def test_phase26_subject_mock_negative_marking_and_trend(client):
+    c, db_path = client
+    _register(c, grade="10")
+    # Start a Physics-only mock with negative marking.
+    r = c.post("/mock/start", data={"grade": "10", "subject": "Physics",
+                                    "negative": "1"},
+               follow_redirects=True)
+    body = r.data.decode()
+    assert "Physics" in body and "Negative marking is ON" in body
+    qids = re.findall(r'name="q_(\d+)"', body)
+    qids = list(dict.fromkeys(qids))
+    assert len(qids) == 8  # 2 Physics lessons x 4 questions
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    data = {}
+    for i, qid in enumerate(qids):
+        row = conn.execute(
+            "SELECT subject, correct FROM questions WHERE id = ?",
+            (qid,)).fetchone()
+        assert row["subject"] == "Physics"
+        if i < 4:
+            data[f"q_{qid}"] = row["correct"]          # 4 correct
+        elif i < 6:
+            data[f"q_{qid}"] = "A" if row["correct"] != "A" else "B"
+        # last 2 left blank: no penalty
+    r = c.post("/mock/10", data=data, follow_redirects=True)
+    body = r.data.decode()
+    assert "3.5 / 8" in body and "44%" in body
+    row = conn.execute("SELECT * FROM mock_results").fetchone()
+    assert row["subject"] == "Physics" and row["negative"] == 1
+    assert row["score"] == 3.5 and row["correct"] == 4
+    # Trend + past list show the subject mock.
+    body = c.get("/mock").data.decode()
+    assert "My mock trend" in body and "Physics" in body
+    assert "Average" in body
+    # A subject that is not in the class is refused.
+    r = c.post("/mock/start", data={"grade": "10", "subject": "Sindhi"},
+               follow_redirects=True)
+    assert "not in this class" in r.data.decode()
+    conn.close()
+
+
+def test_phase26_urdu_sindhi_labels_mock_plan_parent(client):
+    c, _ = client
+    _register(c, grade="10")
+    c.get("/lang/ur")
+    assert "وقت کے ساتھ فرضی امتحان" in c.get("/mock").data.decode()
+    assert "امتحان کی تاریخ" in c.get("/plan").data.decode()
+    c.get("/lang/sd")
+    assert "وقت سان فرضي امتحان" in c.get("/mock").data.decode()
+    assert "امتحان جي تاريخ" in c.get("/plan").data.decode()
+    c.get("/logout")
+    _register_parent(c)
+    c.get("/lang/ur")
+    assert "میرے بچے" in c.get("/parent").data.decode()
+    from app.i18n import LABELS
+    assert set(LABELS["en"]) == set(LABELS["ur"]) == set(LABELS["sd"])

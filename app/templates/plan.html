@@ -11,17 +11,16 @@
   <p class="countdown">🎓 <b>Exam day is today!</b> Light revision, eat well,
   and trust your practice. Good luck!</p>
   {% else %}
-  <p>Tell me your exam date and I will make a day-by-day plan from your
-  weakest subjects first — using your real answers, not guesses.</p>
+  <p>{{ t.plan_intro }}</p>
   {% endif %}
   <form method="post" class="plan-form">
-    <label>Exam date
+    <label>{{ t.exam_date }}
       <input type="date" name="exam_date" min="{{ today }}"
              value="{{ exam_date or '' }}">
     </label>
-    <button class="btn btn-small" type="submit">Save &amp; make my plan</button>
+    <button class="btn btn-small" type="submit">{{ t.save_plan }}</button>
     {% if exam_date %}<button class="btn btn-small btn-ghost" type="submit"
-      name="exam_date" value="">Clear date</button>{% endif %}
+      name="exam_date" value="">{{ t.clear_date }}</button>{% endif %}
   </form>
   {% if plan and plan.adherence_7d %}
   <p>✅ You ticked off <b>{{ plan.adherence_7d }} plan lesson{{ 's' if plan.adherence_7d != 1 }}</b> in the last 7 days — keep the chain going!</p>
@@ -29,7 +28,7 @@
   {% if plan and plan.days %}
   {% for d in plan.days %}
   <article class="plan-day{% if d.is_today %} plan-today{% endif %}">
-    <h3>{{ d.date }}{% if d.is_today %} · Today{% endif %}</h3>
+    <h3>{{ d.date }}{% if d.is_today %} · {{ t.today }}{% endif %}</h3>
     {% if d.note %}<p>{{ d.note }}</p>{% endif %}
     {% if d.subjects %}
     <ul>
@@ -43,7 +42,7 @@
             <input type="hidden" name="plan_date" value="{{ d.date }}">
             <input type="hidden" name="lesson_id" value="{{ s.lesson_id }}">
             <label><input type="checkbox" {% if s.done %}checked{% endif %}
-              onchange="this.form.submit()"> Done</label>
+              onchange="this.form.submit()"> {{ t.done }}</label>
           </form>
           {% elif s.done %}✅{% endif %}
         {% elif s.covered %}— all lessons covered, revise your mistakes 🎉{% endif %}
@@ -52,7 +51,7 @@
     </ul>
     {% endif %}
     {% if d.is_today %}
-    <p>Daily jobs:
+    <p>{{ t.daily_jobs }}:
       {% if d.due_reviews %}<a href="{{ url_for('main.revise') }}">🔁 {{ d.due_reviews }} revision{{ 's' if d.due_reviews != 1 }} due</a>{% else %}no revisions due{% endif %}
       · {% if d.mistakes %}<a href="{{ url_for('main.mistakes') }}">📕 {{ d.mistakes }} mistake{{ 's' if d.mistakes != 1 }} to fix</a>{% else %}mistake notebook empty 🎉{% endif %}
     </p>

@@ -2,11 +2,14 @@
 {% block title %}Class {{ grade }} Mock Exam — Offline School Tutor{% endblock %}
 {% block content %}
 <div class="panel glass">
-  <span class="badge badge-gold">⏱️ Mock exam · Class {{ grade }}</span>
-  <h1>Class {{ grade }} timed mock</h1>
+  <span class="badge badge-gold">⏱️ {{ t.mock }} · Class {{ grade }} · {{ subject }}{% if negative %} · −0.25{% endif %}</span>
+  <h1>Class {{ grade }} — {{ subject }}</h1>
   <p class="muted">{{ questions|length }} questions · {{ allowed // 60 }} minutes ·
   the paper submits itself when the timer reaches zero. Unanswered questions
-  count as wrong, exactly like the real exam — so attempt everything.</p>
+  count as wrong, exactly like the real exam — so attempt everything.
+  {% if negative %}<b>Negative marking is ON:</b> every wrong answer
+  loses 0.25 marks; leaving a question blank loses nothing, so do not
+  guess blindly.{% endif %}</p>
   <div class="mock-timer glass" role="timer" aria-label="Time remaining">
     ⏳ <b id="timer-text">--:--</b>
     <span class="muted" id="timer-note">remaining</span>
@@ -24,7 +27,7 @@
       {% endfor %}
     </div>
     {% endfor %}
-    <p><button class="btn" type="submit">Finish mock exam →</button>
+    <p><button class="btn" type="submit">{{ t.finish_mock }} →</button>
     <a class="btn btn-ghost" href="{{ url_for('main.mock_home') }}">Cancel</a></p>
   </form>
 </div>

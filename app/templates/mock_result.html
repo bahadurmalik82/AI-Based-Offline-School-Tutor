@@ -4,8 +4,9 @@
 <div class="panel glass" id="result-card">
   <div style="text-align:center">
     <div style="font-size:3rem">{{ '🎉' if result.pct >= 60 else '💪' }}</div>
-    <h1>{{ band }} — Class {{ result.grade }} mock</h1>
-    <p style="font-size:1.3rem"><b>{{ result.correct }} / {{ result.total }}</b> correct —
+    <h1>{{ band }} — Class {{ result.grade }} · {{ result.subject }}</h1>
+    <p style="font-size:1.3rem"><b>{{ '%g'|format(result.score if result.score is not none else result.correct) }} / {{ result.total }}</b>
+    {% if result.negative %}score after −0.25 negative marking ({{ result.correct }} correct){% else %}correct{% endif %} —
     <b>{{ result.pct|round|int }}%</b></p>
     <p class="muted">{{ user.full_name }} · {{ result.taken_at[:10] }} ·
     ⏱️ {{ result.seconds_used // 60 }}m {{ '%02d'|format(result.seconds_used % 60) }}s

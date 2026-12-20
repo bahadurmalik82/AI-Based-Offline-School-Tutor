@@ -1370,22 +1370,66 @@ MOCK_QUESTIONS = 20
 MOCK_SECONDS_PER_QUESTION = 60
 
 
+def _mock_subjects(db, grade):
+    """Board subjects available for a class mock, alphabetical."""
+    return [r["subject"] for r in db.execute(
+        "SELECT DISTINCT subject FROM lessons WHERE level = ?"
+        " ORDER BY subject", (grade,)).fetchall()]
+
+
 @bp.route("/mock")
 @login_required
 def mock_home():
-    """Timed mock exam home (Classes 9-12): start a fresh mock for a
-    board class and see past mock results with their analysis."""
+    """Timed mock exam home (Classes 9-12): start a fresh mock — all
+    subjects or one subject, with optional negative marking — and see
+    past results plus the score trend."""
     db = get_db()
     past = db.execute(
         "SELECT * FROM mock_results WHERE user_id = ?"
-        " ORDER BY taken_at DESC, id DESC LIMIT 10",
+        " ORDER BY taken_at DESC, id DESC LIMIT 20",
         (session["user_id"],),
     ).fetchall()
+    trend = list(reversed(past[:10]))  # oldest -> newest for the chart
+    trend_stats = None
+    if trend:
+        pcts = [r["pct"] for r in trend]
+        trend_stats = {
+            "avg": round(sum(pcts) / len(pcts)),
+            "best": round(max(pcts)),
+            "delta": (round(pcts[-1] - pcts[-2])
+                      if len(pcts) > 1 else None),
+        }
+    subjects = {g: _mock_subjects(db, g) for g in (9, 10, 11, 12)}
     return render_template(
         "mock.html", past=past, grade=session.get("grade") or 0,
         n_questions=MOCK_QUESTIONS,
         minutes=MOCK_QUESTIONS * MOCK_SECONDS_PER_QUESTION // 60,
+        subjects=subjects, trend=trend, trend_stats=trend_stats,
     )
+
+
+@bp.route("/mock/start", methods=["POST"])
+@login_required
+def mock_start():
+    """Choose mock options (class, subject or all subjects, negative
+    marking on/off) and start a fresh paper with those options."""
+    try:
+        grade = int(request.form.get("grade", ""))
+    except ValueError:
+        grade = 0
+    if grade not in (9, 10, 11, 12):
+        flash("Timed mock exams are for Classes 9, 10, 11 and 12.")
+        return redirect(url_for("main.mock_home"))
+    subject = request.form.get("subject", "All subjects").strip()
+    if subject != "All subjects" and subject not in _mock_subjects(
+            get_db(), grade):
+        flash("That subject is not in this class — pick from the list.")
+        return redirect(url_for("main.mock_home"))
+    for key in ("mock_qids", "mock_grade", "mock_started_at"):
+        session.pop(key, None)
+    session["mock_subject"] = subject
+    session["mock_negative"] = bool(request.form.get("negative"))
+    return redirect(url_for("main.mock_exam", grade=grade))
 
 
 @bp.route("/mock/<int:grade>", methods=["GET", "POST"])
@@ -1422,6 +1466,7 @@ def mock_exam(grade):
                                       allowed + 3600))
         results = []
         correct = 0
+        wrong_answered = 0
         for qid in qids:
             q = by_id.get(qid)
             if q is None:
@@ -1431,14 +1476,23 @@ def mock_exam(grade):
                 choice = ""  # unanswered (e.g. timer ran out) = wrong
             ok = choice == q["correct"]
             correct += 1 if ok else 0
+            if choice and not ok:
+                wrong_answered += 1
             results.append((q, choice, ok))
         total = len(results)
-        pct = round(100 * correct / total) if total else 0
+        negative = bool(session.get("mock_negative"))
+        subject = session.get("mock_subject") or "All subjects"
+        # Negative marking (board style): -0.25 per wrong ANSWER.
+        # Unanswered questions lose nothing, so guessing blindly is
+        # punished but leaving a question is safe.
+        score = correct - (0.25 * wrong_answered if negative else 0)
+        pct = round(100 * score / total, 1) if total else 0
         cur = db.execute(
             "INSERT INTO mock_results (user_id, grade, total, correct,"
-            " pct, seconds_used, seconds_allowed)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (user_id, grade, total, correct, pct, seconds_used, allowed),
+            " pct, seconds_used, seconds_allowed, subject, negative,"
+            " score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, grade, total, correct, pct, seconds_used, allowed,
+             subject, 1 if negative else 0, score),
         )
         result_id = cur.lastrowid
         for q, choice, ok in results:
@@ -1469,17 +1523,26 @@ def mock_exam(grade):
         _touch_activity(db, user_id)
         db.commit()
         _check_badges(db, user_id)
-        for key in ("mock_qids", "mock_grade", "mock_started_at"):
+        for key in ("mock_qids", "mock_grade", "mock_started_at",
+                    "mock_subject", "mock_negative"):
             session.pop(key, None)
         return redirect(url_for("main.mock_result", result_id=result_id))
     if session.get("mock_grade") != grade or not session.get("mock_qids"):
         pool = _board_prep_pool(db, grade)
+        subject = session.get("mock_subject") or "All subjects"
+        if subject != "All subjects" and subject in pool:
+            pool = {subject: pool[subject]}
+            n_questions = min(10, len(pool[subject]))
+        else:
+            subject = "All subjects"
+            session["mock_subject"] = subject
+            n_questions = MOCK_QUESTIONS
         attempt = db.execute(
             "SELECT COUNT(*) c FROM mock_results WHERE user_id = ?",
             (user_id,),
         ).fetchone()["c"]
         picked = _pick_board_prep(pool, grade, user_id,
-                                  n=MOCK_QUESTIONS, salt=attempt + 1)
+                                  n=n_questions, salt=attempt + 1)
         session["mock_qids"] = [q["id"] for q in picked]
         session["mock_grade"] = grade
         session["mock_started_at"] = time.time()
@@ -1499,6 +1562,8 @@ def mock_exam(grade):
     return render_template(
         "mock_exam.html", grade=grade, questions=questions,
         allowed=allowed, remaining=remaining,
+        subject=session.get("mock_subject") or "All subjects",
+        negative=bool(session.get("mock_negative")),
     )
 
 

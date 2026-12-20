@@ -160,6 +160,9 @@ CREATE TABLE IF NOT EXISTS mock_results (
     pct REAL NOT NULL,
     seconds_used INTEGER NOT NULL DEFAULT 0,
     seconds_allowed INTEGER NOT NULL DEFAULT 0,
+    subject TEXT NOT NULL DEFAULT 'All subjects',
+    negative INTEGER NOT NULL DEFAULT 0,
+    score REAL,
     taken_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_mock_results_user
@@ -275,6 +278,26 @@ def init_db():
     ucols = [r[1] for r in db.execute("PRAGMA table_info(users)").fetchall()]
     if ucols and "exam_date" not in ucols:
         db.execute("ALTER TABLE users ADD COLUMN exam_date TEXT")
+    # Phase 26/28 columns for older databases (mock subject/negative
+    # marking/score, scheduled announcements). Safe on every startup.
+    mcols = [r[1] for r in db.execute(
+        "PRAGMA table_info(mock_results)").fetchall()]
+    if mcols and "subject" not in mcols:
+        db.execute("ALTER TABLE mock_results ADD COLUMN subject TEXT"
+                   " NOT NULL DEFAULT 'All subjects'")
+    if mcols and "negative" not in mcols:
+        db.execute("ALTER TABLE mock_results ADD COLUMN negative"
+                   " INTEGER NOT NULL DEFAULT 0")
+    if mcols and "score" not in mcols:
+        db.execute("ALTER TABLE mock_results ADD COLUMN score REAL")
+    db.execute("UPDATE mock_results SET score = correct"
+               " WHERE score IS NULL")
+    acols = [r[1] for r in db.execute(
+        "PRAGMA table_info(announcements)").fetchall()]
+    if acols and "publish_at" not in acols:
+        db.execute("ALTER TABLE announcements ADD COLUMN publish_at TEXT")
+    db.execute("UPDATE announcements SET publish_at = created_at"
+               " WHERE publish_at IS NULL")
     _migrate_link_codes(db)
     _migrate_remove_demo_and_synthetic(db)
     db.commit()
