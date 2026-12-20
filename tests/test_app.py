@@ -1793,3 +1793,83 @@ def test_phase21_mock_breakdown_and_band():
     out = subject_breakdown(rows)
     assert out[0]["subject"] == "Maths" and out[0]["pct"] == 50
     assert out[1]["subject"] == "Physics" and out[1]["pct"] == 100
+
+
+def test_phase22_plan_advances_rest_day_and_tickoff(client):
+    from datetime import date, timedelta
+    c, db_path = client
+    _register(c)  # Class 5
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    uid = conn.execute("SELECT id FROM users LIMIT 1").fetchone()[0]
+    # Give Maths two extra lessons so the queue can advance.
+    for i, title in enumerate(["Maths Extra One", "Maths Extra Two"]):
+        conn.execute(
+            "INSERT INTO lessons (subject, level, title, title_urdu, body,"
+            " sort_order) VALUES ('Maths', 5, ?, ?, 'body', ?)",
+            (title, title, 90 + i))
+    conn.commit()
+    from app.ml import study_plan
+    exam = date.today() + timedelta(days=21)
+    p = study_plan(conn, uid, 5, exam)
+    maths_titles = [s["lesson_title"] for d in p["days"]
+                    for s in d["subjects"] if s["subject"] == "Maths"
+                    and s["lesson_title"]]
+    # Advances lesson by lesson, never repeats the first lesson.
+    assert len(maths_titles) == len(set(maths_titles)) == 3
+    # Rest day every seventh day in a 10+ day plan; last day light.
+    assert p["days"][6]["is_rest"] and p["days"][6]["subjects"] == []
+    assert "Rest day" in p["days"][6]["note"]
+    assert p["days"][-1]["subjects"] == []
+    # Tick off today's first planned lesson through the route.
+    c.post("/plan", data={"exam_date": exam.isoformat()},
+           follow_redirects=True)
+    today_item = p["days"][0]["subjects"][0]
+    r = c.post("/plan/done",
+               data={"plan_date": date.today().isoformat(),
+                     "lesson_id": today_item["lesson_id"]},
+               follow_redirects=True)
+    assert "Plan lesson done" in r.data.decode()
+    assert "ticked off" in c.get("/plan").data.decode()
+    p2 = study_plan(conn, uid, 5, exam)
+    assert p2["adherence_7d"] == 1
+    assert p2["days"][0]["subjects"][0]["done"] is True
+    # Future days cannot be ticked early.
+    future = (date.today() + timedelta(days=2)).isoformat()
+    r = c.post("/plan/done",
+               data={"plan_date": future,
+                     "lesson_id": today_item["lesson_id"]},
+               follow_redirects=True)
+    assert "has not come yet" in r.data.decode()
+    # Untick works too.
+    c.post("/plan/done",
+           data={"plan_date": date.today().isoformat(),
+                 "lesson_id": today_item["lesson_id"]},
+           follow_redirects=True)
+    assert study_plan(conn, uid, 5, exam)["adherence_7d"] == 0
+
+
+def test_phase22_activity_streak(client):
+    from datetime import date, timedelta
+    c, db_path = client
+    _register(c)
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    uid = conn.execute("SELECT id FROM users LIMIT 1").fetchone()[0]
+    qid = conn.execute("SELECT id FROM questions LIMIT 1").fetchone()[0]
+    from app.ml import activity_streak
+    assert activity_streak(conn, uid) == {"streak": 0,
+                                          "answered_today": 0}
+    # Studied yesterday and the day before, not yet today: streak = 2.
+    for days_ago in (1, 2):
+        when = (date.today() - timedelta(days=days_ago)).isoformat()
+        conn.execute(
+            "INSERT INTO answers (user_id, question_id, subject,"
+            " difficulty, correct, accuracy_before, streak_before,"
+            " level_before, answered_at) VALUES (?, ?, 'Maths', 1, 1,"
+            " 0.5, 0, 1, ?)", (uid, qid, when + " 10:00:00"))
+    conn.commit()
+    s = activity_streak(conn, uid)
+    assert s["streak"] == 2 and s["answered_today"] == 0
+    body = c.get("/").data.decode()
+    assert "day study streak" in body and "5 minutes counts" in body

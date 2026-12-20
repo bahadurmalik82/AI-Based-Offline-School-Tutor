@@ -23,6 +23,9 @@
     {% if exam_date %}<button class="btn btn-small btn-ghost" type="submit"
       name="exam_date" value="">Clear date</button>{% endif %}
   </form>
+  {% if plan and plan.adherence_7d %}
+  <p>✅ You ticked off <b>{{ plan.adherence_7d }} plan lesson{{ 's' if plan.adherence_7d != 1 }}</b> in the last 7 days — keep the chain going!</p>
+  {% endif %}
   {% if plan and plan.days %}
   {% for d in plan.days %}
   <article class="plan-day{% if d.is_today %} plan-today{% endif %}">
@@ -31,9 +34,19 @@
     {% if d.subjects %}
     <ul>
       {% for s in d.subjects %}
-      <li>{{ subject_icons.get(s.subject, '📚') }} <b>{{ s.subject }}</b>
+      <li{% if s.done %} class="plan-done-item"{% endif %}>
+        {{ subject_icons.get(s.subject, '📚') }} <b>{{ s.subject }}</b>
         {% if s.mastery is not none %}({{ (s.mastery * 100)|round|int }}% so far){% else %}(not started yet){% endif %}
-        {% if s.lesson_id %}— <a href="{{ url_for('main.lesson', lesson_id=s.lesson_id) }}">{{ s.lesson_title }}</a>{% endif %}
+        {% if s.lesson_id %}— <a href="{{ url_for('main.lesson', lesson_id=s.lesson_id) }}">{{ s.lesson_title }}</a>
+          {% if d.is_today %}
+          <form method="post" action="{{ url_for('main.plan_done_toggle') }}" class="plan-tick">
+            <input type="hidden" name="plan_date" value="{{ d.date }}">
+            <input type="hidden" name="lesson_id" value="{{ s.lesson_id }}">
+            <label><input type="checkbox" {% if s.done %}checked{% endif %}
+              onchange="this.form.submit()"> Done</label>
+          </form>
+          {% elif s.done %}✅{% endif %}
+        {% elif s.covered %}— all lessons covered, revise your mistakes 🎉{% endif %}
       </li>
       {% endfor %}
     </ul>

@@ -590,13 +590,19 @@ def study_plan(db, user_id, grade, exam_date, today=None):
     Built only from real data: subjects are ordered weakest-first by
     mastery (subjects never attempted count as weakest — unknown is
     riskier than known-weak), then dealt round-robin across the days
-    left so weak subjects come back most often. Each day gets up to
-    two subjects with their first unmastered lesson, plus the standing
-    daily jobs (due reviews + mistake notebook). The last day is kept
-    light: revision only, no new lessons.
+    left so weak subjects come back most often. Each subject has a
+    queue of its unmastered lessons (in curriculum order) and the
+    plan ADVANCES through it: a subject's second appearance gets its
+    second lesson, never a repeat of the first. When a subject's
+    queue runs out, the day says so honestly ("all lessons covered —
+    revise") instead of pretending there is a new lesson. Plans of
+    10+ days get a rest day every seventh day; the last day is kept
+    light: revision only, no new lessons. Lessons the student ticked
+    off (plan_done) are marked done, and the last 7 days' tick-offs
+    are counted as plan adherence.
 
-    Returns {"days_left": int, "days": [{date, subjects, note}]}.
-    exam_date/today are datetime.date objects."""
+    Returns {"days_left", "days", "due_reviews", "mistakes",
+    "adherence_7d"}. exam_date/today are datetime.date objects."""
     today = today or date.today()
     days_left = (exam_date - today).days
     mastery = compute_mastery(db, user_id, grade)
@@ -604,11 +610,19 @@ def study_plan(db, user_id, grade, exam_date, today=None):
         mastery["subjects"],
         key=lambda s: (s["mastery"] if s["mastery"] is not None else -1.0),
     )
-    first_lesson = {}
+    queues = {}
     for lesson in sorted(mastery["lessons"], key=lambda l: l["sort_order"]):
-        if lesson["band"] != BAND_MASTERED and \
-                lesson["subject"] not in first_lesson:
-            first_lesson[lesson["subject"]] = lesson
+        if lesson["band"] != BAND_MASTERED:
+            queues.setdefault(lesson["subject"], []).append(lesson)
+    done_rows = db.execute(
+        "SELECT plan_date, lesson_id FROM plan_done WHERE user_id = ?",
+        (user_id,),
+    ).fetchall()
+    done_set = {(r["plan_date"], r["lesson_id"]) for r in done_rows}
+    week_ago = (today - timedelta(days=6)).isoformat()
+    adherence_7d = sum(
+        1 for r in done_rows
+        if week_ago <= r["plan_date"] <= today.isoformat())
     due_n = len(due_reviews(db, user_id, limit=100, today=today))
     mistakes_n = len(mistake_notebook(db, user_id))
     days = []
@@ -616,8 +630,10 @@ def study_plan(db, user_id, grade, exam_date, today=None):
     for i in range(study_days):
         day = today + timedelta(days=i)
         is_last = i == study_days - 1
+        is_rest = (study_days >= 10 and not is_last
+                   and (i + 1) % 7 == 0)
         todays = []
-        if subjects and not is_last:
+        if subjects and not is_last and not is_rest:
             # Weakest subjects repeat most: weight by rank.
             picks = [subjects[(i * 2) % len(subjects)],
                      subjects[(i * 2 + 1) % len(subjects)]]
@@ -626,23 +642,56 @@ def study_plan(db, user_id, grade, exam_date, today=None):
                 if s["subject"] in seen:
                     continue
                 seen.add(s["subject"])
-                lesson = first_lesson.get(s["subject"])
+                queue = queues.get(s["subject"], [])
+                lesson = queue.pop(0) if queue else None
                 todays.append({
                     "subject": s["subject"],
                     "mastery": s["mastery"], "band": s["band"],
                     "lesson_id": lesson["lesson_id"] if lesson else None,
                     "lesson_title": lesson["title"] if lesson else None,
+                    "covered": lesson is None,
+                    "done": bool(lesson) and (
+                        day.isoformat(), lesson["lesson_id"]) in done_set,
                 })
+        note = None
+        if is_last:
+            note = "Light revision only — sleep early! 🌙"
+        elif is_rest:
+            note = "Rest day 🌿 — no new lessons. A short revision is " \
+                   "fine, then play, family and sleep."
         days.append({
             "date": day.isoformat(), "is_today": i == 0,
+            "is_rest": is_rest,
             "subjects": todays,
-            "note": ("Light revision only — sleep early! 🌙" if is_last
-                     else None),
+            "note": note,
             "due_reviews": due_n if i == 0 else None,
             "mistakes": mistakes_n if i == 0 else None,
         })
     return {"days_left": days_left, "days": days,
-            "due_reviews": due_n, "mistakes": mistakes_n}
+            "due_reviews": due_n, "mistakes": mistakes_n,
+            "adherence_7d": adherence_7d}
+
+
+def activity_streak(db, user_id, today=None):
+    """Consecutive study days from real answers: a day counts when the
+    student answered at least one question. The streak ends today if
+    they already studied, else yesterday (today is not lost yet).
+    Returns {"streak": int, "answered_today": int}."""
+    today = today or date.today()
+    rows = db.execute(
+        "SELECT date(answered_at) d, COUNT(*) n FROM answers"
+        " WHERE user_id = ? AND is_synthetic = 0"
+        " GROUP BY date(answered_at)",
+        (user_id,),
+    ).fetchall()
+    by_day = {r["d"]: r["n"] for r in rows}
+    answered_today = by_day.get(today.isoformat(), 0)
+    cursor = today if answered_today else today - timedelta(days=1)
+    streak = 0
+    while by_day.get(cursor.isoformat(), 0) > 0:
+        streak += 1
+        cursor -= timedelta(days=1)
+    return {"streak": streak, "answered_today": answered_today}
 
 
 def subject_breakdown(results):

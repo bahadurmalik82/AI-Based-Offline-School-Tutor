@@ -173,6 +173,14 @@ CREATE TABLE IF NOT EXISTS mock_answers (
     PRIMARY KEY (result_id, question_id)
 );
 
+CREATE TABLE IF NOT EXISTS plan_done (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    plan_date TEXT NOT NULL,
+    lesson_id INTEGER NOT NULL REFERENCES lessons(id),
+    done_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, plan_date, lesson_id)
+);
+
 CREATE TABLE IF NOT EXISTS announcements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     teacher_id INTEGER NOT NULL REFERENCES users(id),

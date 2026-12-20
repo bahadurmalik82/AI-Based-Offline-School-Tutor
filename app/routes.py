@@ -15,7 +15,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from .database import generate_link_code, get_db
 from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .ml import (
-    answers_per_day, compute_mastery, due_reviews, get_engine,
+    activity_streak, answers_per_day, compute_mastery, due_reviews,
+    get_engine,
     mistake_notebook, mock_band, recommendations, schedule_review,
     study_plan, student_mastery_summary, subject_breakdown,
 )
@@ -125,6 +126,7 @@ def home():
             "due": len(due_reviews(db, uid, limit=100)),
             "days_left": days_left,
         }
+        dash.update(activity_streak(db, uid))
         announcements = get_db().execute(
             "SELECT a.id, a.title, a.body, a.created_at,"
             " u.full_name AS teacher_name FROM announcements a"
@@ -1105,6 +1107,49 @@ def plan():
                                exam_date)
     return render_template("plan.html", exam_date=exam_date,
                            plan=plan_data, today=date.today())
+
+
+@bp.route("/plan/done", methods=["POST"])
+@login_required
+def plan_done_toggle():
+    """Tick a planned lesson off (or untick it). Only today or past
+    plan days can be ticked — the future cannot be done early."""
+    db = get_db()
+    raw_date = request.form.get("plan_date", "").strip()
+    try:
+        plan_day = date.fromisoformat(raw_date)
+        lesson_id = int(request.form.get("lesson_id", ""))
+    except (ValueError, TypeError):
+        flash("That plan item does not look right.")
+        return redirect(url_for("main.plan"))
+    if plan_day > date.today():
+        flash("That day has not come yet — tick it off when you do it.")
+        return redirect(url_for("main.plan"))
+    if db.execute("SELECT id FROM lessons WHERE id = ?",
+                  (lesson_id,)).fetchone() is None:
+        flash("Lesson not found.")
+        return redirect(url_for("main.plan"))
+    existing = db.execute(
+        "SELECT 1 FROM plan_done WHERE user_id = ? AND plan_date = ?"
+        " AND lesson_id = ?",
+        (session["user_id"], plan_day.isoformat(), lesson_id),
+    ).fetchone()
+    if existing:
+        db.execute(
+            "DELETE FROM plan_done WHERE user_id = ? AND plan_date = ?"
+            " AND lesson_id = ?",
+            (session["user_id"], plan_day.isoformat(), lesson_id),
+        )
+        flash("Plan item unticked.")
+    else:
+        db.execute(
+            "INSERT OR IGNORE INTO plan_done (user_id, plan_date,"
+            " lesson_id) VALUES (?, ?, ?)",
+            (session["user_id"], plan_day.isoformat(), lesson_id),
+        )
+        flash("✅ Plan lesson done — well done!")
+    db.commit()
+    return redirect(url_for("main.plan"))
 
 
 @bp.route("/exam/<int:grade>", methods=["GET", "POST"])
