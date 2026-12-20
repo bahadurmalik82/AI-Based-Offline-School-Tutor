@@ -31,6 +31,24 @@
     <a class="btn btn-ghost" href="{{ url_for('main.login') }}">{{ t.have_account }}</a></p>
   {% endif %}
 </section>
+{% if dash %}
+<section class="dash-grid" aria-label="Your study dashboard">
+  <a class="dash-card glass" href="{{ url_for('main.revise') }}">
+    <span class="dash-icon" aria-hidden="true">🔁</span>
+    <b>{{ dash.due }}</b><span>revisions due today</span></a>
+  <a class="dash-card glass" href="{{ url_for('main.mistakes') }}">
+    <span class="dash-icon" aria-hidden="true">📕</span>
+    <b>{{ dash.mistakes }}</b><span>mistakes to fix</span></a>
+  <a class="dash-card glass" href="{{ url_for('main.bookmarks') }}">
+    <span class="dash-icon" aria-hidden="true">🔖</span>
+    <b>{{ dash.bookmarks }}</b><span>saved lessons</span></a>
+  <a class="dash-card glass" href="{{ url_for('main.plan') }}">
+    <span class="dash-icon" aria-hidden="true">📅</span>
+    {% if dash.days_left is not none and dash.days_left >= 0 %}
+    <b>{{ dash.days_left }}</b><span>days to your exam</span>
+    {% else %}<b>Plan</b><span>set your exam date</span>{% endif %}</a>
+</section>
+{% endif %}
 {% if session.get('user_id') and announcements %}
 <section class="panel glass">
   <h2>📢 Latest announcements</h2>
