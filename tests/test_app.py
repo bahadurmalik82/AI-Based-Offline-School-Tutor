@@ -66,8 +66,8 @@ def test_home_and_auth_pages_load(client):
 def test_seed_data_counts(client):
     _, db_path = client
     db = sqlite3.connect(db_path)
-    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 104
-    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 416
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 136
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 544
     # Phase 2: seed is curriculum only — no users, no demo teacher,
     # no synthetic rows on a fresh database.
     assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
@@ -742,7 +742,7 @@ def test_migration_removes_demo_and_synthetic_keeps_real(client):
     assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 2
     assert db.execute("SELECT COUNT(*) FROM answers").fetchone()[0] == 2
     assert db.execute(
-        "SELECT COUNT(*) FROM lessons").fetchone()[0] == 104
+        "SELECT COUNT(*) FROM lessons").fetchone()[0] == 136
     db.close()
 
 
@@ -751,7 +751,8 @@ def test_migration_removes_demo_and_synthetic_keeps_real(client):
 def test_phase3_seed_counts_per_class(client):
     _, db_path = client
     db = sqlite3.connect(db_path)
-    # 9 lessons / 36 questions per class for 1-8; 8 lessons / 32 for 9-12.
+    # 9 lessons / 36 questions per class for 1-8; 16 lessons / 64 for 9-12
+    # (Phase 25 doubled board content: 2 lessons per subject per class).
     for grade in range(1, 13):
         n_lessons = db.execute(
             "SELECT COUNT(*) FROM lessons WHERE level = ?", (grade,)
@@ -760,7 +761,7 @@ def test_phase3_seed_counts_per_class(client):
             "SELECT COUNT(*) FROM questions q JOIN lessons l"
             " ON l.id = q.lesson_id WHERE l.level = ?", (grade,)
         ).fetchone()[0]
-        expect_lessons = 9 if grade <= 8 else 8
+        expect_lessons = 9 if grade <= 8 else 16
         assert n_lessons == expect_lessons, f"class {grade} lessons"
         assert n_q == expect_lessons * 4, f"class {grade} questions"
     # Classes 1-5 content untouched: still 45 lessons / 180 questions.
@@ -771,16 +772,16 @@ def test_phase3_seed_counts_per_class(client):
         "SELECT COUNT(*) FROM questions q JOIN lessons l"
         " ON l.id = q.lesson_id WHERE l.level <= 5"
     ).fetchone()[0] == 180
-    # New bands: 27 + 16 + 16 lessons, 108 + 64 + 64 questions.
+    # Bands: 27 + 32 + 32 lessons, 108 + 128 + 128 questions.
     assert db.execute(
         "SELECT COUNT(*) FROM lessons WHERE level BETWEEN 6 AND 8"
     ).fetchone()[0] == 27
     assert db.execute(
         "SELECT COUNT(*) FROM lessons WHERE level BETWEEN 9 AND 10"
-    ).fetchone()[0] == 16
+    ).fetchone()[0] == 32
     assert db.execute(
         "SELECT COUNT(*) FROM lessons WHERE level BETWEEN 11 AND 12"
-    ).fetchone()[0] == 16
+    ).fetchone()[0] == 32
     # Every lesson has exactly 4 questions; every question has 4 options
     # and a valid correct letter + explanation.
     assert db.execute(
@@ -814,6 +815,7 @@ def test_phase3_new_lessons_render(client):
     # Class 9 Physics: Motion & Newton's Laws of Motion.
     row = db.execute(
         "SELECT id FROM lessons WHERE level = 9 AND subject = 'Physics'"
+        " AND title LIKE 'Motion%'"
     ).fetchone()
     r = c.get(f"/lesson/{row['id']}")
     assert r.status_code == 200
@@ -1969,3 +1971,45 @@ def test_phase24_teacher_backup_and_restore(client):
     _register(c, username="ayesha")
     r = c.get("/teacher/backup.db", follow_redirects=True)
     assert "Only teachers" in r.data.decode()
+
+
+# --- Phase 25: board content depth + idempotent seed upgrade ---
+
+def test_phase25_board_content_doubled_and_seed_idempotent(client):
+    c, db_path = client
+    _register(c, grade="10")
+    _answer_all(c, lesson_id=1)
+    db = sqlite3.connect(db_path)
+    # Two lessons per subject per board class; 64 questions per class.
+    for grade in (9, 10, 11, 12):
+        rows = db.execute(
+            "SELECT subject, COUNT(*) FROM lessons WHERE level = ?"
+            " GROUP BY subject", (grade,)).fetchall()
+        assert len(rows) == 8 and all(n == 2 for _, n in rows)
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 136
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 544
+    db.close()
+    # Restarting (seed runs again) adds nothing and keeps real data.
+    app2 = create_app({"TESTING": True, "DATABASE": db_path})
+    assert app2 is not None
+    db = sqlite3.connect(db_path)
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 136
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 544
+    assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 1
+    assert db.execute("SELECT COUNT(*) FROM answers").fetchone()[0] == 4
+    # Simulate a pre-Phase-25 database: remove one new board lesson
+    # and its questions; the next startup must restore exactly those,
+    # still without touching the student's real answers.
+    lid = db.execute(
+        "SELECT id FROM lessons WHERE level = 10 AND subject = 'Physics'"
+        " ORDER BY id DESC LIMIT 1").fetchone()[0]
+    db.execute("DELETE FROM questions WHERE lesson_id = ?", (lid,))
+    db.execute("DELETE FROM lessons WHERE id = ?", (lid,))
+    db.commit()
+    db.close()
+    create_app({"TESTING": True, "DATABASE": db_path})
+    db = sqlite3.connect(db_path)
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 136
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 544
+    assert db.execute("SELECT COUNT(*) FROM answers").fetchone()[0] == 4
+    db.close()

@@ -1,22 +1,35 @@
-"""Seed data: 104 lessons and 416 quiz questions — the real curriculum
+"""Seed data: 136 lessons and 544 quiz questions — the real curriculum
 content only. No demo accounts, no synthetic users, no synthetic
 answers: every account and every answer in the database is real.
 
 Classes 1-5 live in curriculum.py (36 lessons) and seed.py (9 lessons);
 Classes 6-8 in curriculum_6_8.py (27 lessons), Classes 9-10 in
-curriculum_9_10.py (16 lessons) and Classes 11-12 in
-curriculum_11_12.py (16 lessons).
+curriculum_9_10.py + curriculum_9_10_extra.py (32 lessons) and
+Classes 11-12 in curriculum_11_12.py + curriculum_11_12_extra.py
+(32 lessons) — Phase 25 doubled board content to two lessons per
+subject per class. seed_all is idempotent, so existing databases
+gain the new lessons/questions on startup without losing student
+data.
 """
 from .curriculum import NEW_LESSONS, NEW_QUESTIONS
 from .curriculum_6_8 import LESSONS_6_8, QUESTIONS_6_8
 from .curriculum_9_10 import LESSONS_9_10, QUESTIONS_9_10
 from .curriculum_11_12 import LESSONS_11_12, QUESTIONS_11_12
+from .curriculum_9_10_extra import LESSONS_9_10_EXTRA, QUESTIONS_9_10_EXTRA
+from .curriculum_11_12_extra import (
+    LESSONS_11_12_EXTRA, QUESTIONS_11_12_EXTRA,
+)
 
-ALL_NEW_LESSONS = list(NEW_LESSONS) + LESSONS_6_8 + LESSONS_9_10 + LESSONS_11_12
+ALL_NEW_LESSONS = (
+    list(NEW_LESSONS) + LESSONS_6_8 + LESSONS_9_10 + LESSONS_9_10_EXTRA
+    + LESSONS_11_12 + LESSONS_11_12_EXTRA
+)
 ALL_NEW_QUESTIONS = dict(NEW_QUESTIONS)
 ALL_NEW_QUESTIONS.update(QUESTIONS_6_8)
 ALL_NEW_QUESTIONS.update(QUESTIONS_9_10)
 ALL_NEW_QUESTIONS.update(QUESTIONS_11_12)
+ALL_NEW_QUESTIONS.update(QUESTIONS_9_10_EXTRA)
+ALL_NEW_QUESTIONS.update(QUESTIONS_11_12_EXTRA)
 
 LESSONS = [
     # subject, level, title, urdu title, body
@@ -114,37 +127,63 @@ QUESTIONS = [
 
 
 def seed_all(db):
-    if db.execute("SELECT COUNT(*) c FROM lessons").fetchone()["c"] == 0:
-        lesson_ids = []
-        all_lessons = list(LESSONS) + ALL_NEW_LESSONS
-        for i, (subject, level, title, urdu, body) in enumerate(all_lessons):
+    """Insert any missing curriculum lessons/questions (idempotent).
+
+    Fresh installs get the full curriculum. Existing installs keep
+    every user, answer and progress row: lessons are matched by
+    (level, subject, title) and questions by (lesson, question text),
+    so new content phases reach old databases without duplicates and
+    without touching student data. Existing lesson bodies are refreshed
+    from code; existing questions are left exactly as they are, because
+    real answers already point at them.
+    """
+    all_lessons = list(LESSONS) + ALL_NEW_LESSONS
+    title_to_id = {}
+    title_to_subject = {}
+    for i, (subject, level, title, urdu, body) in enumerate(all_lessons):
+        row = db.execute(
+            "SELECT id FROM lessons WHERE level = ? AND subject = ?"
+            " AND title = ?",
+            (level, subject, title),
+        ).fetchone()
+        if row is None:
             cur = db.execute(
-                "INSERT INTO lessons (subject, level, title, title_urdu, body, sort_order)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO lessons (subject, level, title, title_urdu,"
+                " body, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
                 (subject, level, title, urdu, body, i),
             )
-            lesson_ids.append(cur.lastrowid)
-        title_to_id = {l[2]: lid for l, lid in zip(all_lessons, lesson_ids)}
-        title_to_subject = {l[2]: l[0] for l in all_lessons}
-        for li, diff, q, opts, correct, expl in QUESTIONS:
-            lesson_id = lesson_ids[li - 1]
-            subject = LESSONS[li - 1][0]
+            lesson_id = cur.lastrowid
+        else:
+            lesson_id = row["id"]
             db.execute(
-                "INSERT INTO questions (lesson_id, subject, difficulty, question,"
-                " option_a, option_b, option_c, option_d, correct, explanation)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (lesson_id, subject, diff, q, opts[0], opts[1], opts[2], opts[3],
-                 correct, expl),
+                "UPDATE lessons SET title_urdu = ?, body = ?,"
+                " sort_order = ? WHERE id = ?",
+                (urdu, body, i, lesson_id),
             )
-        for title, qs in ALL_NEW_QUESTIONS.items():
-            lesson_id = title_to_id[title]
-            subject = title_to_subject[title]
-            for diff, q, opts, correct, expl in qs:
-                db.execute(
-                    "INSERT INTO questions (lesson_id, subject, difficulty, question,"
-                    " option_a, option_b, option_c, option_d, correct, explanation)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (lesson_id, subject, diff, q, opts[0], opts[1], opts[2], opts[3],
-                     correct, expl),
-                )
+        title_to_id[title] = lesson_id
+        title_to_subject[title] = subject
+
+    def ensure_question(lesson_id, subject, diff, q, opts, correct, expl):
+        exists = db.execute(
+            "SELECT id FROM questions WHERE lesson_id = ? AND question = ?",
+            (lesson_id, q),
+        ).fetchone()
+        if exists is None:
+            db.execute(
+                "INSERT INTO questions (lesson_id, subject, difficulty,"
+                " question, option_a, option_b, option_c, option_d,"
+                " correct, explanation)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (lesson_id, subject, diff, q, opts[0], opts[1], opts[2],
+                 opts[3], correct, expl),
+            )
+
+    for li, diff, q, opts, correct, expl in QUESTIONS:
+        subject, _level, title = LESSONS[li - 1][0], LESSONS[li - 1][1], LESSONS[li - 1][2]
+        ensure_question(title_to_id[title], subject, diff, q, opts,
+                        correct, expl)
+    for title, qs in ALL_NEW_QUESTIONS.items():
+        for diff, q, opts, correct, expl in qs:
+            ensure_question(title_to_id[title], title_to_subject[title],
+                            diff, q, opts, correct, expl)
     db.commit()
