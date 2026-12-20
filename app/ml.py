@@ -643,3 +643,36 @@ def study_plan(db, user_id, grade, exam_date, today=None):
         })
     return {"days_left": days_left, "days": days,
             "due_reviews": due_n, "mistakes": mistakes_n}
+
+
+def subject_breakdown(results):
+    """Per-subject score breakdown for a mock exam.
+
+    ``results`` is a list of (question_row, choice, ok) tuples.
+    Returns a list of {"subject", "n", "correct", "pct"} dicts,
+    weakest subject first, so the student sees exactly where the
+    marks were lost. Pure function of the real answers given."""
+    by_subject = {}
+    for q, _choice, ok in results:
+        row = by_subject.setdefault(
+            q["subject"], {"subject": q["subject"], "n": 0, "correct": 0})
+        row["n"] += 1
+        row["correct"] += 1 if ok else 0
+    out = []
+    for row in by_subject.values():
+        row["pct"] = round(100 * row["correct"] / row["n"]) if row["n"] else 0
+        out.append(row)
+    out.sort(key=lambda r: (r["pct"], r["subject"]))
+    return out
+
+
+def mock_band(pct):
+    """Honest practice band for a mock score (60% = pass, same as the
+    class exam). Practice only — not a board grade."""
+    if pct >= 80:
+        return "Excellent"
+    if pct >= 70:
+        return "Very good"
+    if pct >= 60:
+        return "Pass"
+    return "Keep practising"

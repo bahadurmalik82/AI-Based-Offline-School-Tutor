@@ -3,6 +3,7 @@ and the ML adaptive engine (Phase 3) plug in here.
 """
 import random
 import re
+import time
 from datetime import date, timedelta
 from functools import wraps
 
@@ -15,8 +16,8 @@ from .database import generate_link_code, get_db
 from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .ml import (
     answers_per_day, compute_mastery, due_reviews, get_engine,
-    mistake_notebook, recommendations, schedule_review, study_plan,
-    student_mastery_summary,
+    mistake_notebook, mock_band, recommendations, schedule_review,
+    study_plan, student_mastery_summary, subject_breakdown,
 )
 from .pictures import CATEGORIES, PICTURE_ITEMS, pick_round
 from .stories import BY_SLUG, STORIES, get_story
@@ -1188,10 +1189,11 @@ def _board_prep_pool(db, grade):
     return by_subject
 
 
-def _pick_board_prep(by_subject, grade, user_id, n=10):
+def _pick_board_prep(by_subject, grade, user_id, n=10, salt=0):
     """Round-robin across the class's board subjects (deterministic per
-    student, like the exam) so every subject is practised."""
-    rng = random.Random(grade * 777 + user_id)
+    student, like the exam) so every subject is practised. ``salt``
+    (the mock attempt number) gives each new mock a fresh mix."""
+    rng = random.Random(grade * 777 + user_id + salt * 100003)
     subjects = sorted(by_subject)
     rng.shuffle(subjects)
     picked = []
@@ -1263,6 +1265,179 @@ def board_prep(grade):
                      if qid in by_id]
     return render_template(
         "board_prep.html", grade=grade, questions=questions)
+
+
+MOCK_QUESTIONS = 20
+MOCK_SECONDS_PER_QUESTION = 60
+
+
+@bp.route("/mock")
+@login_required
+def mock_home():
+    """Timed mock exam home (Classes 9-12): start a fresh mock for a
+    board class and see past mock results with their analysis."""
+    db = get_db()
+    past = db.execute(
+        "SELECT * FROM mock_results WHERE user_id = ?"
+        " ORDER BY taken_at DESC, id DESC LIMIT 10",
+        (session["user_id"],),
+    ).fetchall()
+    return render_template(
+        "mock.html", past=past, grade=session.get("grade") or 0,
+        n_questions=MOCK_QUESTIONS,
+        minutes=MOCK_QUESTIONS * MOCK_SECONDS_PER_QUESTION // 60,
+    )
+
+
+@bp.route("/mock/<int:grade>", methods=["GET", "POST"])
+@login_required
+def mock_exam(grade):
+    """Timed mock exam for Matric/Inter classes (9-12): 20 questions
+    balanced across the class's board subjects, 1 minute per question,
+    auto-submit when the timer ends. Unlike board practice, a mock is
+    scored like the real thing: every answer is recorded (so wrong
+    answers land in the Mistake Notebook and mastery updates), the
+    result is saved with a per-subject breakdown, and the time used
+    is measured on the server from when the paper was opened.
+    Practice sets only — never real board past papers."""
+    if grade not in (9, 10, 11, 12):
+        flash("Timed mock exams are for Classes 9, 10, 11 and 12.")
+        return redirect(url_for("main.mock_home"))
+    db = get_db()
+    user_id = session["user_id"]
+    if request.method == "POST":
+        qids = session.get("mock_qids", [])
+        if session.get("mock_grade") != grade or not qids:
+            flash("Please start the mock exam again.")
+            return redirect(url_for("main.mock_exam", grade=grade))
+        placeholders = ",".join("?" for _ in qids)
+        rows = db.execute(
+            f"SELECT * FROM questions WHERE id IN ({placeholders})", qids,
+        ).fetchall()
+        by_id = {r["id"]: r for r in rows}
+        allowed = len(qids) * MOCK_SECONDS_PER_QUESTION
+        started = session.get("mock_started_at")
+        seconds_used = allowed
+        if started:
+            seconds_used = max(0, min(int(time.time() - started),
+                                      allowed + 3600))
+        results = []
+        correct = 0
+        for qid in qids:
+            q = by_id.get(qid)
+            if q is None:
+                continue
+            choice = request.form.get(f"q_{qid}", "")
+            if choice not in ("A", "B", "C", "D"):
+                choice = ""  # unanswered (e.g. timer ran out) = wrong
+            ok = choice == q["correct"]
+            correct += 1 if ok else 0
+            results.append((q, choice, ok))
+        total = len(results)
+        pct = round(100 * correct / total) if total else 0
+        cur = db.execute(
+            "INSERT INTO mock_results (user_id, grade, total, correct,"
+            " pct, seconds_used, seconds_allowed)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (user_id, grade, total, correct, pct, seconds_used, allowed),
+        )
+        result_id = cur.lastrowid
+        for q, choice, ok in results:
+            db.execute(
+                "INSERT INTO mock_answers (result_id, question_id,"
+                " choice, correct) VALUES (?, ?, ?, ?)",
+                (result_id, q["id"], choice, 1 if ok else 0),
+            )
+            # Record like a real quiz answer: mastery, SM-2 review and
+            # the Mistake Notebook all learn from the mock.
+            prog = _progress_row(db, user_id)
+            acc_before = (
+                prog["total_correct"] / prog["total_answered"]
+                if prog["total_answered"] else 0.5
+            )
+            db.execute(
+                "INSERT INTO answers (user_id, question_id, subject,"
+                " difficulty, correct, accuracy_before, streak_before,"
+                " level_before, is_synthetic)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                (user_id, q["id"], q["subject"], q["difficulty"],
+                 1 if ok else 0, round(acc_before, 3), prog["streak"],
+                 prog["level"]),
+            )
+            schedule_review(db, user_id, q["id"], bool(ok))
+            _bump_progress(db, user_id, 1 if ok else 0)
+        db.commit()
+        _touch_activity(db, user_id)
+        db.commit()
+        _check_badges(db, user_id)
+        for key in ("mock_qids", "mock_grade", "mock_started_at"):
+            session.pop(key, None)
+        return redirect(url_for("main.mock_result", result_id=result_id))
+    if session.get("mock_grade") != grade or not session.get("mock_qids"):
+        pool = _board_prep_pool(db, grade)
+        attempt = db.execute(
+            "SELECT COUNT(*) c FROM mock_results WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()["c"]
+        picked = _pick_board_prep(pool, grade, user_id,
+                                  n=MOCK_QUESTIONS, salt=attempt + 1)
+        session["mock_qids"] = [q["id"] for q in picked]
+        session["mock_grade"] = grade
+        session["mock_started_at"] = time.time()
+        questions = picked
+    else:
+        placeholders = ",".join("?" for _ in session["mock_qids"])
+        rows = db.execute(
+            f"SELECT * FROM questions WHERE id IN ({placeholders})",
+            session["mock_qids"],
+        ).fetchall()
+        by_id = {r["id"]: r for r in rows}
+        questions = [by_id[qid] for qid in session["mock_qids"]
+                     if qid in by_id]
+    allowed = len(questions) * MOCK_SECONDS_PER_QUESTION
+    started = session.get("mock_started_at") or time.time()
+    remaining = max(0, allowed - int(time.time() - started))
+    return render_template(
+        "mock_exam.html", grade=grade, questions=questions,
+        allowed=allowed, remaining=remaining,
+    )
+
+
+@bp.route("/mock/result/<int:result_id>")
+@login_required
+def mock_result(result_id):
+    """Saved mock result with per-subject analysis. Only the student
+    who took the mock can open it; printable for parents/teachers."""
+    db = get_db()
+    result = db.execute(
+        "SELECT * FROM mock_results WHERE id = ? AND user_id = ?",
+        (result_id, session["user_id"]),
+    ).fetchone()
+    if result is None:
+        flash("That mock result is not yours to open.")
+        return redirect(url_for("main.mock_home"))
+    rows = db.execute(
+        "SELECT q.*, ma.choice, ma.correct AS ok, l.id AS lesson_id,"
+        " l.title AS lesson_title FROM mock_answers ma"
+        " JOIN questions q ON q.id = ma.question_id"
+        " JOIN lessons l ON l.id = q.lesson_id"
+        " WHERE ma.result_id = ? ORDER BY ma.rowid",
+        (result_id,),
+    ).fetchall()
+    results = [(r, r["choice"], bool(r["ok"])) for r in rows]
+    breakdown = subject_breakdown(results)
+    weakest = breakdown[0] if breakdown else None
+    user = db.execute(
+        "SELECT full_name, grade FROM users WHERE id = ?",
+        (session["user_id"],),
+    ).fetchone()
+    return render_template(
+        "mock_result.html", result=result, results=results,
+        breakdown=breakdown, weakest=weakest,
+        band=mock_band(result["pct"]),
+        overtime=result["seconds_used"] > result["seconds_allowed"] + 30,
+        user=user,
+    )
 
 
 @bp.route("/certificate/<int:grade>")

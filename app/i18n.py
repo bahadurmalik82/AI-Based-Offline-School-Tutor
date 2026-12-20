@@ -55,6 +55,7 @@ LABELS = {
         "smart_blurb": "The tutor watches how you answer and picks the next question at the right level for you — easy when you struggle, harder when you shine.",
         "pick_lesson": "Pick a lesson", "mistakes": "Mistake Notebook",
         "bookmarks": "My Bookmarks", "plan": "Study Plan",
+        "mock": "Mock Exam",
     },
     "ur": {
         "home": "ہوم", "lessons": "اسباق", "progress": "میری پیش رفت",
@@ -73,6 +74,7 @@ LABELS = {
         "smart_blurb": "ٹیوٹر دیکھتا ہے آپ کیسے جواب دیتے ہیں اور اگلا سوال آپ کی سطح کے مطابق چنتا ہے۔",
         "pick_lesson": "سبق چنیں", "mistakes": "غلطیوں کی کاپی",
         "bookmarks": "میرے نشانات", "plan": "مطالعہ کا منصوبہ",
+        "mock": "فرضی امتحان",
     },
     "sd": {
         "home": "گهر", "lessons": "سبق", "progress": "منهنجي ترقي",
@@ -91,6 +93,7 @@ LABELS = {
         "smart_blurb": "ٽيوٽر ڏسندو آهي ته توهان ڪيئن جواب ڏيو ٿا ۽ ايندڙ سوال توهان جي سطح مطابق چونڊيندو آهي.",
         "pick_lesson": "سبق چونڊيو", "mistakes": "غلطين جي ڪاپي",
         "bookmarks": "منهنجا نشان", "plan": "پڙهائي جو منصوبو",
+        "mock": "فرضي امتحان",
     },
 }
 

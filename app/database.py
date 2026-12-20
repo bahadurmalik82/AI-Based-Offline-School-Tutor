@@ -151,6 +151,28 @@ CREATE TABLE IF NOT EXISTS login_attempts (
 CREATE INDEX IF NOT EXISTS idx_login_attempts_user
     ON login_attempts(username, attempted_at);
 
+CREATE TABLE IF NOT EXISTS mock_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    grade INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    correct INTEGER NOT NULL,
+    pct REAL NOT NULL,
+    seconds_used INTEGER NOT NULL DEFAULT 0,
+    seconds_allowed INTEGER NOT NULL DEFAULT 0,
+    taken_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_mock_results_user
+    ON mock_results(user_id, taken_at);
+
+CREATE TABLE IF NOT EXISTS mock_answers (
+    result_id INTEGER NOT NULL REFERENCES mock_results(id),
+    question_id INTEGER NOT NULL REFERENCES questions(id),
+    choice TEXT NOT NULL DEFAULT '',
+    correct INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (result_id, question_id)
+);
+
 CREATE TABLE IF NOT EXISTS announcements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     teacher_id INTEGER NOT NULL REFERENCES users(id),

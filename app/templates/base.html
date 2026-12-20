@@ -30,6 +30,8 @@
   'main.mistakes': 'mistakes', 'main.mistakes_print': 'mistakes',
   'main.bookmarks': 'bookmarks', 'main.plan': 'plan',
   'main.exam': 'exam',
+  'main.mock_home': 'mock', 'main.mock_exam': 'mock',
+  'main.mock_result': 'mock',
   'main.profile': 'profile', 'main.settings': 'settings',
   'main.search': 'search',
   'main.parent_children': 'parent',
@@ -51,6 +53,9 @@
       <a href="{{ url_for('main.bookmarks') }}" class="side-link{% if nav_active == 'bookmarks' %} active{% endif %}"{% if nav_active == 'bookmarks' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">🔖</span><span>{{ t.bookmarks }}</span></a>
       <a href="{{ url_for('main.plan') }}" class="side-link{% if nav_active == 'plan' %} active{% endif %}"{% if nav_active == 'plan' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">📅</span><span>{{ t.plan }}</span></a>
       <a href="{{ url_for('main.exam', grade=session.get('grade') or 1) }}" class="side-link{% if nav_active == 'exam' %} active{% endif %}"{% if nav_active == 'exam' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">📝</span><span>{{ t.exam }}</span></a>
+      {% if session.get('grade') in (9, 10, 11, 12) %}
+      <a href="{{ url_for('main.mock_home') }}" class="side-link{% if nav_active == 'mock' %} active{% endif %}"{% if nav_active == 'mock' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">⏱️</span><span>{{ t.mock }}</span></a>
+      {% endif %}
       <a href="{{ url_for('main.profile') }}" class="side-link{% if nav_active == 'profile' %} active{% endif %}"{% if nav_active == 'profile' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">👤</span><span>My Profile</span></a>
       <a href="{{ url_for('main.settings') }}" class="side-link{% if nav_active == 'settings' %} active{% endif %}"{% if nav_active == 'settings' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">⚙️</span><span>Settings</span></a>
       {% if session.get('role') == 'teacher' %}

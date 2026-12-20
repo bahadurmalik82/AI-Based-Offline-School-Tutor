@@ -1728,3 +1728,68 @@ def test_phase19_login_throttle(client):
                                "password": "secret123"},
                follow_redirects=True)
     assert "Too many wrong tries" in r.data.decode()
+
+
+def test_phase21_mock_exam_flow_and_analysis(client):
+    c, db_path = client
+    _register(c, grade="10")
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    # Landing page offers the student's own board class.
+    body = c.get("/mock").data.decode()
+    assert "Start my Class 10 mock" in body and "No mocks yet" in body
+    # Non-board grades are refused.
+    r = c.get("/mock/5", follow_redirects=True)
+    assert "Classes 9, 10, 11 and 12" in r.data.decode()
+    # Paper: 20 questions, timer present, balanced across subjects.
+    body = c.get("/mock/10").data.decode()
+    qids = [int(x) for x in re.findall(r'name="q_(\d+)"', body)]
+    qids = list(dict.fromkeys(qids))
+    assert len(qids) == 20
+    assert 'id="timer-text"' in body and "20 minutes" in body
+    subjects = [conn.execute(
+        "SELECT subject FROM questions WHERE id=?", (q,)).fetchone()[0]
+        for q in qids]
+    assert len(set(subjects)) == 8  # every Class 10 board subject
+    # Answer half right, leave the rest unanswered (timer ran out).
+    data = {}
+    for qid in qids[:10]:
+        data[f"q_{qid}"] = conn.execute(
+            "SELECT correct FROM questions WHERE id=?",
+            (qid,)).fetchone()[0]
+    r = c.post("/mock/10", data=data, follow_redirects=True)
+    body = r.data.decode()
+    assert "10 / 20" in body and "50%" in body
+    assert "Subject analysis" in body and "Work on" in body
+    # Result saved with timing; answers recorded as real answers.
+    row = conn.execute("SELECT * FROM mock_results").fetchone()
+    assert row["total"] == 20 and row["correct"] == 10
+    assert row["seconds_allowed"] == 1200
+    assert 0 <= row["seconds_used"] <= 1200
+    assert conn.execute("SELECT COUNT(*) FROM mock_answers").fetchone()[0] == 20
+    assert conn.execute(
+        "SELECT COUNT(*) FROM answers WHERE is_synthetic=0"
+    ).fetchone()[0] == 20
+    # Wrong/unanswered mock questions feed the Mistake Notebook.
+    from app.ml import mistake_notebook
+    uid = conn.execute("SELECT id FROM users LIMIT 1").fetchone()[0]
+    notebook_ids = {m["question_id"] for m in mistake_notebook(conn, uid)}
+    assert set(qids[10:]) <= notebook_ids
+    # Past mocks listed; another student cannot open this result.
+    assert "Analysis" in c.get("/mock").data.decode()
+    c.get("/logout")
+    _register(c, username="bilal", grade="10")
+    r = c.get(f"/mock/result/{row['id']}", follow_redirects=True)
+    assert "not yours to open" in r.data.decode()
+
+
+def test_phase21_mock_breakdown_and_band():
+    from app.ml import mock_band, subject_breakdown
+    assert mock_band(80) == "Excellent" and mock_band(70) == "Very good"
+    assert mock_band(60) == "Pass" and mock_band(59) == "Keep practising"
+    rows = [({"subject": "Maths"}, "A", True),
+            ({"subject": "Maths"}, "B", False),
+            ({"subject": "Physics"}, "A", True)]
+    out = subject_breakdown(rows)
+    assert out[0]["subject"] == "Maths" and out[0]["pct"] == 50
+    assert out[1]["subject"] == "Physics" and out[1]["pct"] == 100

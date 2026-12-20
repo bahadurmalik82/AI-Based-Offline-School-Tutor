@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Mock result — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass" id="result-card">
+  <div style="text-align:center">
+    <div style="font-size:3rem">{{ '🎉' if result.pct >= 60 else '💪' }}</div>
+    <h1>{{ band }} — Class {{ result.grade }} mock</h1>
+    <p style="font-size:1.3rem"><b>{{ result.correct }} / {{ result.total }}</b> correct —
+    <b>{{ result.pct|round|int }}%</b></p>
+    <p class="muted">{{ user.full_name }} · {{ result.taken_at[:10] }} ·
+    ⏱️ {{ result.seconds_used // 60 }}m {{ '%02d'|format(result.seconds_used % 60) }}s
+    of {{ result.seconds_allowed // 60 }}m allowed{% if overtime %} (over time){% endif %}</p>
+    {% if result.pct < 60 %}<p class="muted">60% is the pass mark. The subject table below shows where to work first.</p>{% endif %}
+  </div>
+  <h2>📊 Subject analysis (weakest first)</h2>
+  {% for s in breakdown %}
+    <p>{{ subject_icons.get(s.subject, '📚') }} <b>{{ s.subject }}</b> — {{ s.correct }}/{{ s.n }} correct ({{ s.pct }}%)</p>
+    <div class="bar-wrap"><div class="bar{% if s.pct >= 60 %} bar-good{% elif s.pct >= 40 %} bar-gold{% endif %}" style="width:{{ s.pct }}%"></div></div>
+  {% endfor %}
+  {% if weakest and weakest.pct < 100 %}
+  <p>🎯 <b>Work on {{ weakest.subject }} first</b> — it cost you the most marks in this mock.
+  Your wrong answers are already in your <a href="{{ url_for('main.mistakes') }}">Mistake Notebook</a>.</p>
+  {% endif %}
+  <p>
+    <button class="btn btn-ghost" type="button" onclick="window.print()">🖨️ Print result &amp; analysis</button>
+    <a class="btn" href="{{ url_for('main.mock_exam', grade=result.grade) }}">Fresh mock →</a>
+    <a class="btn btn-ghost" href="{{ url_for('main.mock_home') }}">All my mocks</a>
+  </p>
+</div>
+<div class="panel glass">
+  <h2>Your answers</h2>
+  {% for q, choice, ok in results %}
+  <p>{{ '✅' if ok else '❌' }} <span class="badge">{{ q.subject }}</span> <b>{{ q.question }}</b><br>
+  <span class="muted">You picked {{ choice or '— (no answer)' }} · Correct answer: {{ q.correct }} — {{ q.explanation }}
+  · <a href="{{ url_for('main.lesson', lesson_id=q.lesson_id) }}">{{ q.lesson_title }}</a></span></p>
+  {% endfor %}
+</div>
+{% endblock %}

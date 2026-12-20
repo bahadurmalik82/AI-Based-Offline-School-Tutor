@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ t.mock }} — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass">
+  <span class="badge badge-gold">⏱️ {{ t.mock }} · Classes 9–12</span>
+  <h1>⏱️ Timed mock exam</h1>
+  <p>Board-style practice under real exam pressure: <b>{{ n_questions }} questions</b>
+  from all your board subjects, <b>{{ minutes }} minutes</b> on the clock, and the
+  paper submits itself when time runs out. Your result shows exactly which
+  subject lost you marks, and every wrong answer goes into your
+  <a href="{{ url_for('main.mistakes') }}">Mistake Notebook</a> to fix.</p>
+  <p class="muted">Practice sets made for this tutor — not real board past papers.</p>
+  {% if grade in (9, 10, 11, 12) %}
+  <p><a class="btn" href="{{ url_for('main.mock_exam', grade=grade) }}">▶️ Start my Class {{ grade }} mock ({{ minutes }} min)</a></p>
+  <p class="muted">Other board classes:
+    {% for g in (9, 10, 11, 12) %}{% if g != grade %}<a href="{{ url_for('main.mock_exam', grade=g) }}">Class {{ g }}</a>{{ ' · ' if not loop.last }}{% endif %}{% endfor %}
+  </p>
+  {% else %}
+  <p>Mock exams are for Matric and Inter classes (9–12). For Classes 1–8,
+  try the <a href="{{ url_for('main.exam', grade=grade or 1) }}">class exam</a> instead.
+  You can still look at a board paper:</p>
+  <p>{% for g in (9, 10, 11, 12) %}<a class="btn btn-small btn-ghost" href="{{ url_for('main.mock_exam', grade=g) }}">Class {{ g }} mock</a> {% endfor %}</p>
+  {% endif %}
+</div>
+<div class="panel glass">
+  <h2>📋 My past mocks</h2>
+  {% if past %}
+  <table>
+    <tr><th>Date</th><th>Class</th><th>Score</th><th>Time used</th><th></th></tr>
+    {% for r in past %}
+    <tr>
+      <td>{{ r.taken_at[:10] }}</td><td>{{ r.grade }}</td>
+      <td><b>{{ r.correct }}/{{ r.total }}</b> ({{ r.pct|round|int }}%)</td>
+      <td>{{ r.seconds_used // 60 }}m {{ '%02d'|format(r.seconds_used % 60) }}s
+          / {{ r.seconds_allowed // 60 }}m</td>
+      <td><a href="{{ url_for('main.mock_result', result_id=r.id) }}">Analysis →</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">No mocks yet — your first result and subject analysis will appear here.</p>
+  {% endif %}
+</div>
+{% endblock %}

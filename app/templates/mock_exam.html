@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Class {{ grade }} Mock Exam — Offline School Tutor{% endblock %}
+{% block content %}
+<div class="panel glass">
+  <span class="badge badge-gold">⏱️ Mock exam · Class {{ grade }}</span>
+  <h1>Class {{ grade }} timed mock</h1>
+  <p class="muted">{{ questions|length }} questions · {{ allowed // 60 }} minutes ·
+  the paper submits itself when the timer reaches zero. Unanswered questions
+  count as wrong, exactly like the real exam — so attempt everything.</p>
+  <div class="mock-timer glass" role="timer" aria-label="Time remaining">
+    ⏳ <b id="timer-text">--:--</b>
+    <span class="muted" id="timer-note">remaining</span>
+    <div class="bar-wrap" style="margin:8px 0 0"><div class="bar" id="timer-bar"></div></div>
+  </div>
+  <form method="post" id="mock-form">
+    {% for q in questions %}
+    <div class="panel glass" style="margin-top:14px">
+      <p><b>Q{{ loop.index }}.</b> <span class="badge">{{ q.subject }}</span></p>
+      <p style="font-size:1.1rem">{{ q.question }}</p>
+      {% for letter, opt in [('A', q.option_a), ('B', q.option_b), ('C', q.option_c), ('D', q.option_d)] %}
+      <label class="option" style="cursor:pointer">
+        <input type="radio" name="q_{{ q.id }}" value="{{ letter }}"> {{ letter }}. {{ opt }}
+      </label>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <p><button class="btn" type="submit">Finish mock exam →</button>
+    <a class="btn btn-ghost" href="{{ url_for('main.mock_home') }}">Cancel</a></p>
+  </form>
+</div>
+<script>
+  // Countdown from the server-measured remaining time, so refreshing
+  // the page does not give extra minutes. Auto-submits at zero.
+  (function () {
+    var remaining = {{ remaining }};
+    var allowed = {{ allowed }};
+    var text = document.getElementById('timer-text');
+    var bar = document.getElementById('timer-bar');
+    var note = document.getElementById('timer-note');
+    var form = document.getElementById('mock-form');
+    var submitted = false;
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function render() {
+      text.textContent = pad(Math.floor(remaining / 60)) + ':' + pad(remaining % 60);
+      bar.style.width = (allowed ? Math.max(0, 100 * remaining / allowed) : 0) + '%';
+      if (remaining <= 300) {
+        bar.classList.add('bar-gold');
+        note.textContent = 'remaining — last 5 minutes, attempt everything!';
+      }
+      if (remaining <= 60) { text.style.color = '#dc2626'; }
+    }
+    render();
+    var tick = setInterval(function () {
+      remaining -= 1;
+      if (remaining <= 0) {
+        remaining = 0;
+        render();
+        clearInterval(tick);
+        if (!submitted) { submitted = true; form.submit(); }
+        return;
+      }
+      render();
+    }, 1000);
+    form.addEventListener('submit', function () { submitted = true; clearInterval(tick); });
+  })();
+</script>
+{% endblock %}
