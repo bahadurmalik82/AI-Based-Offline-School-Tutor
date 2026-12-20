@@ -1873,3 +1873,42 @@ def test_phase22_activity_streak(client):
     assert s["streak"] == 2 and s["answered_today"] == 0
     body = c.get("/").data.decode()
     assert "day study streak" in body and "5 minutes counts" in body
+
+
+def test_phase23_parent_weekly_summary_and_report(client):
+    c, db_path = client
+    _register(c, grade="10")
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    child = conn.execute("SELECT * FROM users LIMIT 1").fetchone()
+    # Real activity: sit a mock (14 right, 6 unanswered).
+    body = c.get("/mock/10").data.decode()
+    qids = list(dict.fromkeys(
+        int(x) for x in re.findall(r'name="q_(\d+)"', body)))
+    data = {f"q_{q}": conn.execute(
+        "SELECT correct FROM questions WHERE id=?", (q,)).fetchone()[0]
+        for q in qids[:14]}
+    c.post("/mock/10", data=data, follow_redirects=True)
+    from app.ml import weekly_summary
+    w = weekly_summary(conn, child["id"], 10)
+    assert w["this_week"]["n"] == 20 and w["this_week"]["correct"] == 14
+    assert w["this_week"]["pct"] == 70
+    assert w["mistakes_open"] == 6
+    assert len(w["mocks_7d"]) == 1
+    # Parent links and sees the weekly card + printable report.
+    c.get("/logout")
+    _register_parent(c)
+    c.post("/parent", data={"child_username": "ayesha",
+                            "link_code": child["link_code"]},
+           follow_redirects=True)
+    body = c.get("/parent").data.decode()
+    assert "this week" in body and "20 questions" in body
+    assert "Printable weekly report" in body
+    body = c.get(f"/parent/report/{child['id']}").data.decode()
+    assert "Weekly report" in body and "70% correct" in body
+    assert "Mock exams this week" in body
+    # An unlinked parent cannot open the report.
+    c.get("/logout")
+    _register_parent(c, username="other_parent")
+    r = c.get(f"/parent/report/{child['id']}", follow_redirects=True)
+    assert "not linked to your account" in r.data.decode()

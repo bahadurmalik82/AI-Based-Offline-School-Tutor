@@ -422,3 +422,7 @@ a:hover > .card { transform: translateY(-3px); box-shadow: var(--shadow); }
   vertical-align: -3px; accent-color: #16a34a; }
 .plan-done-item { opacity: 0.65; }
 .plan-done-item a { text-decoration: line-through; }
+
+/* --- Phase 23: parent weekly summary --- */
+.weekly-card { border-top: 1px solid rgba(15,36,64,0.12);
+  padding: 14px 4px 4px; margin-top: 14px; }

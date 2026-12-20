@@ -30,6 +30,28 @@
     </tr>
     {% endfor %}
   </table>
+  {% for c in children %}
+  {% set w = weekly.get(c.id) %}
+  <div class="weekly-card">
+    <h3>🗓️ {{ c.full_name }} — this week</h3>
+    {% if w.this_week.n %}
+    <p>Answered <b>{{ w.this_week.n }} questions</b> on {{ w.this_week.active_days }}
+    day{{ 's' if w.this_week.active_days != 1 }} · <b>{{ w.this_week.pct }}% correct</b>
+    {% if w.prev_week.n %}(last week: {{ w.prev_week.n }} questions, {{ w.prev_week.pct }}%){% endif %}
+    · 🔥 {{ w.streak }}-day streak</p>
+    <p>📕 Mistakes fixed this week: <b>{{ w.mistakes_fixed_7d }}</b> ·
+    still open: <b>{{ w.mistakes_open }}</b> ·
+    ✅ Plan lessons ticked: <b>{{ w.plan_done_7d }}</b></p>
+    {% if w.mocks_7d %}<p>⏱️ Mock exams this week:
+      {% for m in w.mocks_7d %}Class {{ m.grade }} {{ m.correct }}/{{ m.total }} ({{ m.pct|round|int }}%){{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% if w.exams_7d %}<p>📝 Exams this week:
+      {% for e in w.exams_7d %}Class {{ e.grade }} {{ e.correct }}/{{ e.total }} ({{ e.pct|round|int }}%){{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% else %}
+    <p class="muted">No answers in the last 7 days yet — a gentle reminder to study a little every day helps.</p>
+    {% endif %}
+    <p><a class="btn btn-small" href="{{ url_for('main.parent_report', child_id=c.id) }}">🖨️ Printable weekly report</a></p>
+  </div>
+  {% endfor %}
   {% else %}
   <p class="muted">No children linked yet — enter your child's username and linking code above.</p>
   {% endif %}

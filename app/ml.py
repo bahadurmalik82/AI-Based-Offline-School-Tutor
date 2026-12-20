@@ -725,3 +725,74 @@ def mock_band(pct):
     if pct >= 60:
         return "Pass"
     return "Keep practising"
+
+
+def weekly_summary(db, user_id, grade=None, today=None):
+    """One child's last-7-days summary for parents, from real answers
+    only: how much they studied, how well, how many old mistakes they
+    fixed, plan tick-offs, and any exam/mock results this week.
+    Compared with the previous 7 days so a parent can see change,
+    never invented numbers."""
+    today = today or date.today()
+    week_ago = (today - timedelta(days=6)).isoformat()
+    prev_start = (today - timedelta(days=13)).isoformat()
+
+    def _window(start, end):
+        row = db.execute(
+            "SELECT COUNT(*) n, COALESCE(SUM(correct), 0) c,"
+            " COUNT(DISTINCT date(answered_at)) days FROM answers"
+            " WHERE user_id = ? AND is_synthetic = 0"
+            " AND date(answered_at) BETWEEN ? AND ?",
+            (user_id, start, end),
+        ).fetchone()
+        return {"n": row["n"], "correct": row["c"],
+                "pct": round(100 * row["c"] / row["n"]) if row["n"] else None,
+                "active_days": row["days"]}
+
+    this_week = _window(week_ago, today.isoformat())
+    prev_week = _window(prev_start,
+                        (today - timedelta(days=7)).isoformat())
+    # Mistakes fixed this week: a question answered wrong before, whose
+    # latest answer is now correct and landed inside this week.
+    fixed = db.execute(
+        "SELECT COUNT(DISTINCT a.question_id) c FROM answers a"
+        " WHERE a.user_id = ? AND a.is_synthetic = 0 AND a.correct = 1"
+        " AND date(a.answered_at) >= ?"
+        " AND a.id = (SELECT MAX(a2.id) FROM answers a2"
+        "             WHERE a2.user_id = a.user_id"
+        "             AND a2.question_id = a.question_id"
+        "             AND a2.is_synthetic = 0)"
+        " AND EXISTS (SELECT 1 FROM answers a3"
+        "             WHERE a3.user_id = a.user_id"
+        "             AND a3.question_id = a.question_id"
+        "             AND a3.is_synthetic = 0 AND a3.correct = 0"
+        "             AND a3.id < a.id)",
+        (user_id, week_ago),
+    ).fetchone()["c"]
+    plan_done_7d = db.execute(
+        "SELECT COUNT(*) c FROM plan_done WHERE user_id = ?"
+        " AND plan_date BETWEEN ? AND ?",
+        (user_id, week_ago, today.isoformat()),
+    ).fetchone()["c"]
+    mocks = db.execute(
+        "SELECT grade, total, correct, pct, taken_at FROM mock_results"
+        " WHERE user_id = ? AND date(taken_at) >= ?"
+        " ORDER BY taken_at DESC",
+        (user_id, week_ago),
+    ).fetchall()
+    exams = db.execute(
+        "SELECT grade, total, correct, pct, taken_at FROM exam_results"
+        " WHERE user_id = ? AND date(taken_at) >= ?"
+        " ORDER BY taken_at DESC",
+        (user_id, week_ago),
+    ).fetchall()
+    streak = activity_streak(db, user_id, today=today)
+    return {
+        "this_week": this_week, "prev_week": prev_week,
+        "mistakes_fixed_7d": fixed,
+        "mistakes_open": len(mistake_notebook(db, user_id)),
+        "plan_done_7d": plan_done_7d,
+        "mocks_7d": mocks, "exams_7d": exams,
+        "streak": streak["streak"],
+        "mastery": student_mastery_summary(db, user_id, grade),
+    }

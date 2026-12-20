@@ -19,6 +19,7 @@ from .ml import (
     get_engine,
     mistake_notebook, mock_band, recommendations, schedule_review,
     study_plan, student_mastery_summary, subject_breakdown,
+    weekly_summary,
 )
 from .pictures import CATEGORIES, PICTURE_ITEMS, pick_round
 from .stories import BY_SLUG, STORIES, get_story
@@ -506,8 +507,54 @@ def parent_children():
         c["id"]: student_mastery_summary(db, c["id"], c["grade"])
         for c in children
     }
+    weekly_by_id = {
+        c["id"]: weekly_summary(db, c["id"], c["grade"])
+        for c in children
+    }
     return render_template("parent.html", children=children,
-                           mastery=mastery_by_id)
+                           mastery=mastery_by_id, weekly=weekly_by_id)
+
+
+@bp.route("/parent/report/<int:child_id>")
+@login_required
+@parent_required
+def parent_report(child_id):
+    """Printable weekly report for one linked child. A parent can
+    only open reports for children linked to their own account."""
+    db = get_db()
+    linked = db.execute(
+        "SELECT 1 FROM parent_links WHERE parent_id = ? AND child_id = ?",
+        (session["user_id"], child_id),
+    ).fetchone()
+    if linked is None:
+        flash("That child is not linked to your account.")
+        return redirect(url_for("main.parent_children"))
+    child = db.execute(
+        "SELECT * FROM users WHERE id = ? AND role = 'student'",
+        (child_id,),
+    ).fetchone()
+    if child is None:
+        flash("Student not found.")
+        return redirect(url_for("main.parent_children"))
+    per_subject = db.execute(
+        "SELECT subject, COUNT(*) n, SUM(correct) c,"
+        " ROUND(100.0*SUM(correct)/COUNT(*)) pct FROM answers"
+        " WHERE user_id = ? AND is_synthetic = 0 GROUP BY subject"
+        " ORDER BY pct ASC",
+        (child_id,),
+    ).fetchall()
+    badges = db.execute(
+        "SELECT badge, awarded_at FROM badges WHERE user_id = ?"
+        " ORDER BY awarded_at",
+        (child_id,),
+    ).fetchall()
+    return render_template(
+        "parent_report.html", child=child,
+        weekly=weekly_summary(db, child_id, child["grade"]),
+        per_subject=per_subject, badges=badges,
+        prog=_progress_row(db, child_id),
+        today=date.today().strftime("%d %B %Y"),
+    )
 
 
 @bp.route("/practice")

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Weekly report — {{ child.full_name }}{% endblock %}
+{% block content %}
+<div class="panel glass" id="report-card">
+  <h1>🗓️ Weekly report: {{ child.full_name }}</h1>
+  <p class="muted">Class {{ child.grade }} · Level {{ prog.level }} · Stars ⭐ {{ prog.stars }} · {{ today }}</p>
+
+  <h2>This week (last 7 days)</h2>
+  {% if weekly.this_week.n %}
+  <p>Answered <b>{{ weekly.this_week.n }} questions</b> on
+  {{ weekly.this_week.active_days }} day{{ 's' if weekly.this_week.active_days != 1 }},
+  <b>{{ weekly.this_week.pct }}% correct</b>.
+  {% if weekly.prev_week.n %}Previous week: {{ weekly.prev_week.n }} questions,
+  {{ weekly.prev_week.pct }}% correct.{% endif %}</p>
+  <p>🔥 Study streak: <b>{{ weekly.streak }} day{{ 's' if weekly.streak != 1 }}</b> ·
+  📕 Mistakes fixed: <b>{{ weekly.mistakes_fixed_7d }}</b> ·
+  mistakes still open: <b>{{ weekly.mistakes_open }}</b> ·
+  ✅ Plan lessons ticked off: <b>{{ weekly.plan_done_7d }}</b></p>
+  {% else %}
+  <p class="muted">No answers in the last 7 days. A little study every day
+  beats one long session — even 5 minutes counts.</p>
+  {% endif %}
+  {% if weekly.mocks_7d %}
+  <p>⏱️ <b>Mock exams this week:</b>
+    {% for m in weekly.mocks_7d %}Class {{ m.grade }} — {{ m.correct }}/{{ m.total }}
+    ({{ m.pct|round|int }}%) on {{ m.taken_at[:10] }}{{ ' · ' if not loop.last }}{% endfor %}</p>
+  {% endif %}
+  {% if weekly.exams_7d %}
+  <p>📝 <b>Exams this week:</b>
+    {% for e in weekly.exams_7d %}Class {{ e.grade }} — {{ e.correct }}/{{ e.total }}
+    ({{ e.pct|round|int }}%) on {{ e.taken_at[:10] }}{{ ' · ' if not loop.last }}{% endfor %}</p>
+  {% endif %}
+
+  <h2>🎯 Mastery</h2>
+  {% if weekly.mastery.total_answers %}
+  <p>{{ weekly.mastery.mastered }} subject{{ 's' if weekly.mastery.mastered != 1 }} mastered ·
+  {{ weekly.mastery.in_progress }} in progress ·
+  {{ weekly.mastery.not_started }} not started
+  ({{ weekly.mastery.total_answers }} real answers in total).</p>
+  {% else %}
+  <p class="muted">No real answers yet.</p>
+  {% endif %}
+
+  <h2>Per-subject accuracy (weakest first)</h2>
+  {% for row in per_subject %}
+    <p>{{ subject_icons.get(row.subject, '📚') }} <b>{{ row.subject }}</b> — {{ row.c }}/{{ row.n }} correct ({{ row.pct }}%)</p>
+    <div class="bar-wrap"><div class="bar{% if row.pct >= 60 %} bar-good{% elif row.pct >= 40 %} bar-gold{% endif %}" style="width:{{ row.pct }}%"></div></div>
+  {% else %}
+    <p class="muted">No real quiz answers yet.</p>
+  {% endfor %}
+  {% if per_subject %}
+  <p>⚠️ <b>Help with {{ per_subject[0].subject }} first</b> — it is the weakest
+  subject so far ({{ per_subject[0].pct }}%).</p>
+  {% endif %}
+
+  <h2>🏅 Badges</h2>
+  {% for b in badges %}
+    <p><span class="badge badge-gold">{{ b.badge }}</span> <span class="muted">{{ b.awarded_at[:10] }}</span></p>
+  {% else %}
+    <p class="muted">No badges earned yet.</p>
+  {% endfor %}
+  <p class="muted">All numbers come from {{ child.full_name }}'s own real answers
+  on this computer — nothing is estimated or sent anywhere.</p>
+</div>
+<p style="margin-top:16px">
+  <button class="btn" type="button" onclick="window.print()">🖨️ Print weekly report</button>
+  <a class="btn btn-ghost" href="{{ url_for('main.parent_children') }}">← My children</a>
+</p>
+{% endblock %}
