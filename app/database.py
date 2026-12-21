@@ -189,6 +189,7 @@ CREATE TABLE IF NOT EXISTS announcements (
     teacher_id INTEGER NOT NULL REFERENCES users(id),
     title TEXT NOT NULL,
     body TEXT NOT NULL,
+    publish_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 """

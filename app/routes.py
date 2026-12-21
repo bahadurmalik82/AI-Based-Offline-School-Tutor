@@ -139,7 +139,9 @@ def home():
             "SELECT a.id, a.title, a.body, a.created_at,"
             " u.full_name AS teacher_name FROM announcements a"
             " JOIN users u ON u.id = a.teacher_id"
-            " ORDER BY a.created_at DESC, a.id DESC LIMIT 5"
+            " WHERE a.publish_at IS NULL"
+            " OR a.publish_at <= datetime('now', 'localtime')"
+            " ORDER BY a.publish_at DESC, a.id DESC LIMIT 5"
         ).fetchall()
     return render_template("home.html", announcements=announcements,
                            dash=dash)
@@ -151,7 +153,9 @@ def _latest_announcements(db, limit=5):
         "SELECT a.id, a.title, a.body, a.created_at,"
         " u.full_name AS teacher_name FROM announcements a"
         " JOIN users u ON u.id = a.teacher_id"
-        " ORDER BY a.created_at DESC, a.id DESC LIMIT ?",
+        " WHERE a.publish_at IS NULL"
+        " OR a.publish_at <= datetime('now', 'localtime')"
+        " ORDER BY a.publish_at DESC, a.id DESC LIMIT ?",
         (limit,),
     ).fetchall()
 
@@ -432,16 +436,35 @@ def announce():
     parents can only read announcements, never post them."""
     title = request.form.get("title", "").strip()
     body = request.form.get("body", "").strip()
+    publish_at = request.form.get("publish_at", "").strip()
     if not title or not body:
         flash("Please write both a title and a message.")
+        return redirect(url_for("main.teacher"))
+    if publish_at:
+        # datetime-local sends YYYY-MM-DDTHH:MM (teacher's local time).
+        try:
+            from datetime import datetime as _dt
+            publish_at = _dt.fromisoformat(publish_at).strftime(
+                "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            flash("That publish date/time was not understood — "
+                  "nothing was posted.")
+            return redirect(url_for("main.teacher"))
     else:
-        db = get_db()
-        db.execute(
-            "INSERT INTO announcements (teacher_id, title, body)"
-            " VALUES (?, ?, ?)",
-            (session["user_id"], title, body),
-        )
-        db.commit()
+        from datetime import datetime as _dt
+        publish_at = _dt.now().strftime("%Y-%m-%d %H:%M:%S")
+    db = get_db()
+    db.execute(
+        "INSERT INTO announcements (teacher_id, title, body, publish_at)"
+        " VALUES (?, ?, ?, ?)",
+        (session["user_id"], title, body, publish_at),
+    )
+    db.commit()
+    from datetime import datetime as _dt
+    if publish_at > _dt.now().strftime("%Y-%m-%d %H:%M:%S"):
+        flash(f"Announcement scheduled ✓ Students will see it from "
+              f"{publish_at[:16]}.")
+    else:
         flash("Announcement posted ✓")
     return redirect(url_for("main.teacher"))
 
@@ -1727,6 +1750,8 @@ def teacher():
         "activity_total": activity_total,
         "activity_max": max((d["n"] for d in per_day), default=0),
         "announcements": my_announcements,
+        "now_local": __import__("datetime").datetime.now().strftime(
+            "%Y-%m-%d %H:%M:%S"),
     }
     return render_template("teacher.html", stats=stats)
 
@@ -1756,6 +1781,42 @@ def export_progress_csv():
         buf.getvalue(), mimetype="text/csv",
         headers={"Content-Disposition":
                  "attachment; filename=my-progress.csv"},
+    )
+
+
+@bp.route("/teacher/class.csv")
+@login_required
+@teacher_required
+def teacher_class_csv():
+    """Download a one-row-per-student class summary CSV (all real
+    students): answers, correct, accuracy, streak, level, last
+    active. Teacher-only — it contains every student's record."""
+    rows = get_db().execute(
+        "SELECT u.username, u.full_name, u.grade,"
+        " COALESCE(p.total_answered, 0) answered,"
+        " COALESCE(p.total_correct, 0) correct,"
+        " COALESCE(p.streak, 0) streak, COALESCE(p.best_streak, 0)"
+        " best_streak, COALESCE(p.level, 1) level,"
+        " COALESCE(p.stars, 0) stars, p.last_active"
+        " FROM users u LEFT JOIN progress p ON p.user_id = u.id"
+        " WHERE u.role = 'student' ORDER BY u.grade, u.full_name"
+    ).fetchall()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["username", "full_name", "class", "answered",
+                     "correct", "accuracy_pct", "streak", "best_streak",
+                     "level", "stars", "last_active"])
+    for r in rows:
+        acc = (round(100 * r["correct"] / r["answered"])
+               if r["answered"] else "")
+        writer.writerow([r["username"], r["full_name"], r["grade"],
+                         r["answered"], r["correct"], acc, r["streak"],
+                         r["best_streak"], r["level"], r["stars"],
+                         r["last_active"] or ""])
+    return Response(
+        buf.getvalue(), mimetype="text/csv",
+        headers={"Content-Disposition":
+                 "attachment; filename=class-summary.csv"},
     )
 
 

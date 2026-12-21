@@ -2075,3 +2075,44 @@ def test_phase26_urdu_sindhi_labels_mock_plan_parent(client):
     assert "میرے بچے" in c.get("/parent").data.decode()
     from app.i18n import LABELS
     assert set(LABELS["en"]) == set(LABELS["ur"]) == set(LABELS["sd"])
+
+
+# --- Phase 27: teacher class CSV + scheduled announcements ---
+
+def test_phase27_teacher_class_csv_and_scheduled_announcement(client):
+    c, db_path = client
+    _register(c, username="ayesha", grade="10")
+    _answer_all(c, lesson_id=1)
+    c.get("/logout")
+    _register_teacher(c)
+    # Class summary CSV: one row per real student, teacher-only.
+    r = c.get("/teacher/class.csv")
+    assert r.status_code == 200 and r.mimetype == "text/csv"
+    lines = r.data.decode().strip().splitlines()
+    assert lines[0].startswith("username,full_name,class,answered")
+    assert len(lines) == 2 and "ayesha" in lines[1]
+    assert ",4," in lines[1]  # 4 answered
+    # Schedule an announcement for tomorrow: hidden from students now,
+    # visible to the teacher with a scheduled badge.
+    from datetime import datetime, timedelta
+    future = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+    r = c.post("/announce", data={
+        "title": "Mock on Friday", "body": "Bring notebooks.",
+        "publish_at": future}, follow_redirects=True)
+    assert "Announcement scheduled" in r.data.decode()
+    assert "scheduled for" in c.get("/teacher").data.decode()
+    c.get("/logout")
+    _register(c, username="bilal", grade="10")
+    assert "Mock on Friday" not in c.get("/").data.decode()
+    # Students cannot download the class CSV.
+    r = c.get("/teacher/class.csv", follow_redirects=True)
+    assert "Only teachers" in r.data.decode()
+    # An announcement published now shows on the home page.
+    c.get("/logout")
+    _register_teacher(c, username="miss_fatima")
+    c.post("/announce", data={"title": "Welcome back",
+                              "body": "Classes resume Monday."},
+           follow_redirects=True)
+    c.get("/logout")
+    _register(c, username="chand", grade="9")
+    assert "Welcome back" in c.get("/").data.decode()

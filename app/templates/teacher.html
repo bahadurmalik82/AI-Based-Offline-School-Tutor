@@ -19,13 +19,17 @@
     <input name="title" placeholder="e.g. Exam on Friday" required>
     <label>Message</label>
     <textarea name="body" rows="3" placeholder="Write your message for the students…" required></textarea>
+    <label>Publish at (optional — leave empty to post now)
+      <input type="datetime-local" name="publish_at">
+    </label>
     <button class="btn" type="submit">Post announcement →</button>
   </form>
   {% if stats.announcements %}
   <h3>Your announcements</h3>
   {% for a in stats.announcements %}
   <div style="margin-bottom:12px">
-    <p style="margin-bottom:2px"><b>{{ a.title }}</b> <span class="muted">· {{ a.created_at[:10] }}</span></p>
+    <p style="margin-bottom:2px"><b>{{ a.title }}</b> <span class="muted">· {{ a.created_at[:10] }}</span>
+    {% if a.publish_at and a.publish_at > stats.now_local %}<span class="badge badge-gold">🕐 scheduled for {{ a.publish_at[:16] }}</span>{% endif %}</p>
     <p style="margin:2px 0">{{ a.body }}</p>
     <form method="post" action="{{ url_for('main.delete_announcement', announcement_id=a.id) }}" style="display:inline">
       <button class="btn btn-small btn-ghost" type="submit">Delete</button>
@@ -88,6 +92,7 @@
   {% else %}
   <p class="muted">No real students yet — ask students to register from the home page.</p>
   {% endif %}
+  <p><a class="btn btn-small" href="{{ url_for('main.teacher_class_csv') }}">⬇️ Download class summary CSV (all students)</a></p>
   <p class="muted">Groups come from K-Means on each student's accuracy, difficulty and practice count: Beginner / Developing / Strong.</p>
 </div>
 <div class="panel glass">
