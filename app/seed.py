@@ -1,9 +1,10 @@
-"""Seed data: 136 lessons and 544 quiz questions — the real curriculum
+"""Seed data: 163 lessons and 652 quiz questions — the real curriculum
 content only. No demo accounts, no synthetic users, no synthetic
 answers: every account and every answer in the database is real.
 
 Classes 1-5 live in curriculum.py (36 lessons) and seed.py (9 lessons);
-Classes 6-8 in curriculum_6_8.py (27 lessons), Classes 9-10 in
+Classes 6-8 in curriculum_6_8.py + curriculum_6_8_extra.py
+(54 lessons — Phase 28 added a second lesson per subject), Classes 9-10 in
 curriculum_9_10.py + curriculum_9_10_extra.py (32 lessons) and
 Classes 11-12 in curriculum_11_12.py + curriculum_11_12_extra.py
 (32 lessons) — Phase 25 doubled board content to two lessons per
@@ -13,6 +14,7 @@ data.
 """
 from .curriculum import NEW_LESSONS, NEW_QUESTIONS
 from .curriculum_6_8 import LESSONS_6_8, QUESTIONS_6_8
+from .curriculum_6_8_extra import LESSONS_6_8_EXTRA, QUESTIONS_6_8_EXTRA
 from .curriculum_9_10 import LESSONS_9_10, QUESTIONS_9_10
 from .curriculum_11_12 import LESSONS_11_12, QUESTIONS_11_12
 from .curriculum_9_10_extra import LESSONS_9_10_EXTRA, QUESTIONS_9_10_EXTRA
@@ -21,11 +23,13 @@ from .curriculum_11_12_extra import (
 )
 
 ALL_NEW_LESSONS = (
-    list(NEW_LESSONS) + LESSONS_6_8 + LESSONS_9_10 + LESSONS_9_10_EXTRA
+    list(NEW_LESSONS) + LESSONS_6_8 + LESSONS_6_8_EXTRA
+    + LESSONS_9_10 + LESSONS_9_10_EXTRA
     + LESSONS_11_12 + LESSONS_11_12_EXTRA
 )
 ALL_NEW_QUESTIONS = dict(NEW_QUESTIONS)
 ALL_NEW_QUESTIONS.update(QUESTIONS_6_8)
+ALL_NEW_QUESTIONS.update(QUESTIONS_6_8_EXTRA)
 ALL_NEW_QUESTIONS.update(QUESTIONS_9_10)
 ALL_NEW_QUESTIONS.update(QUESTIONS_11_12)
 ALL_NEW_QUESTIONS.update(QUESTIONS_9_10_EXTRA)
