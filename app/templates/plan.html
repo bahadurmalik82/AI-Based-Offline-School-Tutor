@@ -35,7 +35,7 @@
       {% for s in d.subjects %}
       <li{% if s.done %} class="plan-done-item"{% endif %}>
         {{ subject_icons.get(s.subject, '📚') }} <b>{{ s.subject }}</b>
-        {% if s.mastery is not none %}({{ (s.mastery * 100)|round|int }}% so far){% else %}(not started yet){% endif %}
+        {% if s.mastery is not none %}(estimated {{ (s.mastery * 100)|round|int }}% now{% if s.days_since_last_practised %} · last practised {{ s.days_since_last_practised }} day{{ 's' if s.days_since_last_practised != 1 }} ago{% endif %}{% if s.fading %} · 🍂 fading — revise to keep it{% endif %}){% else %}(not started yet){% endif %}
         {% if s.lesson_id %}— <a href="{{ url_for('main.lesson', lesson_id=s.lesson_id) }}">{{ s.lesson_title }}</a>
           {% if d.is_today %}
           <form method="post" action="{{ url_for('main.plan_done_toggle') }}" class="plan-tick">

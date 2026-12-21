@@ -26,7 +26,7 @@
       <td>{{ c.full_name }} <span class="muted">({{ c.username }})</span></td>
       <td>{{ c.grade }}</td><td>{{ c.answered }}</td><td>{{ c.correct }}</td>
       <td>🔥 {{ c.streak }}</td><td>{{ c.level }}</td>
-      <td>{% set m = mastery.get(c.id) %}{% if m and m.total_answers %}{{ m.mastered }} subject{{ 's' if m.mastered != 1 else '' }} mastered · {{ m.in_progress }} in progress ({{ m.total_answers }} answers){% else %}No real answers yet{% endif %}</td>
+      <td>{% set m = mastery.get(c.id) %}{% if m and m.total_answers %}{{ m.mastered }} subject{{ 's' if m.mastered != 1 else '' }} mastered · {{ m.in_progress }} in progress{% if m.fading %} · 🍂 {{ m.fading }} fading — revise soon{% endif %} ({{ m.total_answers }} answers){% else %}No real answers yet{% endif %}</td>
     </tr>
     {% endfor %}
   </table>

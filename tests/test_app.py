@@ -2116,3 +2116,176 @@ def test_phase27_teacher_class_csv_and_scheduled_announcement(client):
     c.get("/logout")
     _register(c, username="chand", grade="9")
     assert "Welcome back" in c.get("/").data.decode()
+
+
+# --- Phase 31: ML v2 — forgetting-curve decay + recommendation reasons ---
+
+def _last_answer_date(db_path, uid):
+    """Date of the student's latest real answer, as stored (UTC), so
+    simulated 'today' values line up with answered_at in any timezone."""
+    db = sqlite3.connect(db_path)
+    value = db.execute(
+        "SELECT MAX(date(answered_at)) FROM answers WHERE user_id = ?",
+        (uid,)).fetchone()[0]
+    db.close()
+    return date.fromisoformat(value)
+
+
+def test_phase31_no_decay_on_the_same_day(client):
+    c, db_path = client
+    _register(c, grade="1")
+    uid = _student_id(db_path)
+    _answer_lesson(c, db_path, lesson_id=1, correct=True)
+    _answer_lesson(c, db_path, lesson_id=1, correct=True)
+    from app.ml import HALF_LIFE_DAYS, compute_mastery, decay_factor
+
+    assert HALF_LIFE_DAYS == 30
+    assert decay_factor(0) == 1.0
+    assert decay_factor(30) == 0.5
+    base = _last_answer_date(db_path, uid)
+    db = sqlite3.connect(db_path)
+    db.row_factory = sqlite3.Row
+    m = compute_mastery(db, uid, grade=1, today=base)
+    db.close()
+    maths = next(s for s in m["subjects"] if s["subject"] == "Maths")
+    # Practised today: no decay, effective == raw, still Mastered.
+    assert maths["days_since_last_practised"] == 0
+    assert maths["raw_mastery"] == 1.0
+    assert maths["mastery"] == maths["raw_mastery"] == 1.0
+    assert maths["band"] == "Mastered" and maths["fading"] is False
+    assert maths["correct"] == 8 and maths["n"] == 8
+    # A subject never answered stays honestly empty, decay or not.
+    science = next(s for s in m["subjects"] if s["subject"] == "Science")
+    assert science["mastery"] is None and science["raw_mastery"] is None
+    assert science["days_since_last_practised"] is None
+    assert science["band"] == "Not started" and science["fading"] is False
+
+
+def test_phase31_decay_lowers_mastery_and_drops_band(client):
+    c, db_path = client
+    _register(c, grade="1")
+    uid = _student_id(db_path)
+    _answer_lesson(c, db_path, lesson_id=1, correct=True)
+    _answer_lesson(c, db_path, lesson_id=1, correct=True)
+    from app.ml import compute_mastery, student_mastery_summary
+
+    base = _last_answer_date(db_path, uid)
+    db = sqlite3.connect(db_path)
+    db.row_factory = sqlite3.Row
+    # 12 days without practice: 1.0 * 0.5 ** (12/30) ~= 0.758, so the
+    # band honestly drops Mastered -> Practising and it is fading,
+    # while the raw evidence (8/8 right) is still right there.
+    m = compute_mastery(db, uid, grade=1, today=base + timedelta(days=12))
+    maths = next(s for s in m["subjects"] if s["subject"] == "Maths")
+    assert maths["raw_mastery"] == 1.0
+    assert maths["mastery"] == pytest.approx(0.5 ** (12 / 30), abs=0.001)
+    assert maths["mastery"] < maths["raw_mastery"]
+    assert maths["band"] == "Practising" and maths["fading"] is True
+    assert maths["days_since_last_practised"] == 12
+    assert maths["correct"] == 8 and maths["n"] == 8
+    lesson1 = next(lesson for lesson in m["lessons"]
+                   if lesson["lesson_id"] == 1)
+    assert lesson1["band"] == "Practising" and lesson1["fading"] is True
+    # One half-life (30 days): estimated mastery halves.
+    m30 = compute_mastery(db, uid, grade=1, today=base + timedelta(days=30))
+    maths30 = next(s for s in m30["subjects"] if s["subject"] == "Maths")
+    assert maths30["mastery"] == pytest.approx(0.5, abs=0.001)
+    assert maths30["band"] == "Practising"
+    summary = student_mastery_summary(
+        db, uid, grade=1, today=base + timedelta(days=12))
+    assert summary["mastered"] == 0 and summary["fading"] == 1
+    assert summary["total_answers"] == 8
+    db.close()
+
+
+def test_phase31_recommendation_reasons_weak_review_next(client):
+    c, db_path = client
+    _register(c, grade="1")
+    uid = _student_id(db_path)
+    # Maths all wrong (0/4), English all right (4/4, not yet Mastered).
+    _answer_lesson(c, db_path, lesson_id=1, correct=False)
+    _answer_lesson(c, db_path, lesson_id=4, correct=True)
+    base = _last_answer_date(db_path, uid)
+    # Make one Maths review due exactly on the simulated today.
+    db = sqlite3.connect(db_path)
+    db.execute("UPDATE reviews SET due = ? WHERE user_id = ?"
+               " AND question_id = 1", (base.isoformat(), uid))
+    db.commit()
+    db.row_factory = sqlite3.Row
+    from app.ml import recommendations
+
+    recs = recommendations(db, uid, grade=1, today=base)
+    # Every recommendation carries a non-empty plain-words reason.
+    assert recs and all(r["reason"].strip() for r in recs)
+    review = next(r for r in recs if r["kind"] == "review")
+    assert "Due for revision today" in review["reason"]
+    weak = next(r for r in recs if r["kind"] == "weak_topic"
+                and "Maths" in r["label"])
+    assert weak["reason"] == (
+        "You got 0 of 4 Maths questions right — a little practice "
+        "here helps most")
+    nxt = next(r for r in recs if r["kind"] == "next_lesson")
+    assert nxt["reason"] == "Your next new lesson"
+    # An overdue review says how long it has been waiting.
+    db.execute("UPDATE reviews SET due = ? WHERE user_id = ?"
+               " AND question_id = 1",
+               ((base - timedelta(days=3)).isoformat(), uid))
+    db.commit()
+    recs = recommendations(db, uid, grade=1, today=base)
+    review = next(r for r in recs if r["kind"] == "review")
+    assert "due 3 days ago" in review["reason"]
+    db.close()
+    # The progress page shows the reasons, not just the labels.
+    body = c.get("/progress").data.decode()
+    section = body.split("What to study next")[1].split("Due today")[0]
+    assert "Why:" in section
+    assert "You got 0 of 4 Maths questions right" in section
+
+
+def test_phase31_fading_recommendation_and_progress_page(client):
+    c, db_path = client
+    _register(c, grade="1")
+    uid = _student_id(db_path)
+    _answer_lesson(c, db_path, lesson_id=1, correct=True)
+    _answer_lesson(c, db_path, lesson_id=1, correct=True)
+    base = _last_answer_date(db_path, uid)
+    db = sqlite3.connect(db_path)
+    db.row_factory = sqlite3.Row
+    from app.ml import recommendations
+
+    # Same day: mastered, so no fading recommendation.
+    recs = recommendations(db, uid, grade=1, today=base)
+    assert all(r["kind"] != "fading_topic" for r in recs)
+    assert all(r["reason"].strip() for r in recs)
+    # 12 days later the lesson is fading. Its SM-2 reviews are due by
+    # then, so they come first — and their reason says it is fading.
+    recs = recommendations(db, uid, grade=1,
+                           today=base + timedelta(days=12))
+    assert recs and recs[0]["kind"] == "review"
+    assert "Not practised for 12 days — memory fades" in recs[0]["reason"]
+    # With a long SM-2 interval (nothing due yet), the fading lesson
+    # itself is recommended, with the fading reason.
+    db.execute("UPDATE reviews SET due = ? WHERE user_id = ?",
+               ((base + timedelta(days=40)).isoformat(), uid))
+    db.commit()
+    recs = recommendations(db, uid, grade=1,
+                           today=base + timedelta(days=12))
+    db.close()
+    assert recs and all(r["reason"].strip() for r in recs)
+    fading = next(r for r in recs if r["kind"] == "fading_topic")
+    assert fading["lesson_id"] == 1
+    assert fading["reason"] == (
+        "Not practised for 12 days — memory fades, revise to keep it "
+        "(you got 8 of 8 right here)")
+    # Backdate the real answers and the progress page itself shows
+    # the fading hint, the last-practised gap and the reason.
+    db = sqlite3.connect(db_path)
+    db.execute("UPDATE answers SET answered_at ="
+               " datetime('now', '-12 days') WHERE user_id = ?", (uid,))
+    db.commit()
+    db.close()
+    body = c.get("/progress").data.decode()
+    assert "Fading — revise to keep it" in body
+    assert "last practised" in body and "days ago" in body
+    assert "Why:" in body and "memory fades" in body
+    assert "estimated" in body and "8/8 right" in body

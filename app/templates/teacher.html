@@ -84,7 +84,7 @@
       <td>{{ s.grade }}</td><td>{{ s.answered }}</td><td>{{ s.correct }}</td>
       <td>🔥 {{ s.streak }}</td><td>{{ s.level }}</td>
       <td><span class="badge">{{ stats.groups.get(s.id, '—') }}</span></td>
-      <td>{% set m = stats.mastery.get(s.id) %}{% if m and m.total_answers %}{{ m.mastered }} mastered · {{ m.in_progress }} in progress (of {{ m.total_subjects }} subjects, {{ m.total_answers }} answers){% else %}No real answers yet{% endif %}</td>
+      <td>{% set m = stats.mastery.get(s.id) %}{% if m and m.total_answers %}{{ m.mastered }} mastered · {{ m.in_progress }} in progress{% if m.fading %} · 🍂 {{ m.fading }} fading{% endif %} (of {{ m.total_subjects }} subjects, {{ m.total_answers }} answers){% else %}No real answers yet{% endif %}</td>
       <td><a href="{{ url_for('main.report', student_id=s.id) }}">📋 Report</a></td>
     </tr>
     {% endfor %}

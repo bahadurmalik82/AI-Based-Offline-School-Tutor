@@ -245,6 +245,54 @@ BAND_LEARNING = "Learning"
 BAND_PRACTISING = "Practising"
 BAND_MASTERED = "Mastered"
 
+# Phase 31 (ML v2): forgetting-curve decay on mastery.
+#
+# Effective mastery = raw mastery * 0.5 ** (days_since_last_practised
+# / HALF_LIFE_DAYS). HALF_LIFE_DAYS = 30 is a documented model
+# assumption, not a measurement: it says "if a topic is not practised
+# for about a month, we estimate about half of that mastery has
+# faded" (the classic Ebbinghaus forgetting curve, simplified to one
+# number a student can understand). The raw mastery underneath still
+# comes only from the student's real answers and is always kept (and
+# shown with its answer count) next to the decayed estimate, so the
+# decay never invents or hides evidence — it only stops an old
+# "Mastered" from claiming the student still knows it today. The band
+# is computed from the decayed (effective) mastery, so a topic
+# mastered long ago and not practised can honestly drop back to
+# Practising until the student answers again.
+HALF_LIFE_DAYS = 30
+
+# A topic is flagged "fading" once it has not been practised for at
+# least a week AND the decay has actually cost something visible:
+# either the band dropped below the raw-mastery band, or the estimate
+# fell by at least 0.15. The week of grace stops the hint nagging a
+# student who simply had a few days off.
+FADING_MIN_DAYS = 7
+FADING_MIN_DROP = 0.15
+
+_BAND_RANK = {BAND_NOT_STARTED: 0, BAND_LEARNING: 1,
+              BAND_PRACTISING: 2, BAND_MASTERED: 3}
+
+
+def decay_factor(days_since_last_practised):
+    """Forgetting-curve multiplier for a gap of this many days:
+    1.0 on the day of practice, 0.5 after HALF_LIFE_DAYS, and so on.
+    Negative gaps (a simulated "today" before the last answer) clamp
+    to no decay."""
+    days = max(0, days_since_last_practised or 0)
+    return 0.5 ** (days / HALF_LIFE_DAYS)
+
+
+def _parse_answer_date(value):
+    """Date part of an answers.answered_at timestamp ('YYYY-MM-DD
+    HH:MM:SS', SQLite datetime('now')), or None if unparseable."""
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
 
 def mastery_band(mastery, n_answers):
     """Band for a topic from its mastery score and answer count.
@@ -285,7 +333,42 @@ def _recent_weighted_accuracy(correct_flags, difficulties=None):
     return round(weighted / total_weight, 3)
 
 
-def compute_mastery(db, user_id, grade=None):
+def _mastery_entry(pairs, today):
+    """Mastery fields for one topic from its real answers.
+
+    ``pairs`` is [(correct, difficulty, answered_date), ...] in
+    chronological order. Returns the raw mastery (recent-weighted
+    accuracy of the real answers), the effective mastery after
+    forgetting-curve decay, and the evidence behind both. ``mastery``
+    is the effective (decayed) value — the one bands, bars and
+    recommendations use — while ``raw_mastery`` keeps the undecayed
+    accuracy so the UI can always show what the student actually did,
+    with ``correct``/``n`` as the plain count behind it.
+    """
+    flags = [c for c, _d, _when in pairs]
+    raw = _recent_weighted_accuracy(flags, [d for _c, d, _w in pairs])
+    last = max((when for _c, _d, when in pairs if when is not None),
+               default=None)
+    days = max(0, (today - last).days) if last is not None else None
+    effective = (round(raw * decay_factor(days), 3)
+                 if raw is not None else None)
+    band = mastery_band(effective, len(flags))
+    fading = bool(
+        raw is not None and days is not None and days >= FADING_MIN_DAYS
+        and (_BAND_RANK[band] < _BAND_RANK[mastery_band(raw, len(flags))]
+             or raw - effective >= FADING_MIN_DROP)
+    )
+    return {
+        "mastery": effective, "effective_mastery": effective,
+        "raw_mastery": raw, "n": len(flags),
+        "correct": sum(1 for c in flags if c), "band": band,
+        "days_since_last_practised": days,
+        "last_practised": last.isoformat() if last is not None else None,
+        "fading": fading,
+    }
+
+
+def compute_mastery(db, user_id, grade=None, today=None):
     """Mastery per lesson and per subject for one student, computed on
     the fly from that student's own real answers.
 
@@ -294,15 +377,29 @@ def compute_mastery(db, user_id, grade=None):
     stale, and the cost is one indexed query over at most a few
     hundred answers per student — fast enough that no cache is needed.
 
-    Returns {"subjects": [...], "lessons": [...]} where each entry is
-    {"mastery": float|None, "n": int, "band": str} (lessons also carry
+    Phase 31: the reported ``mastery`` is the *effective* mastery —
+    the raw recent-weighted accuracy decayed by the forgetting curve
+    (see HALF_LIFE_DAYS) for the days since the student last answered
+    on that lesson/subject — and ``band`` comes from that decayed
+    value. Each entry also keeps ``raw_mastery``, ``correct``, ``n``,
+    ``days_since_last_practised``, ``last_practised`` and a ``fading``
+    flag, so the UI can say e.g. "Mastered · last practised 12 days
+    ago" or "Fading — revise to keep it" without hiding the real
+    answers underneath. ``today`` defaults to the real today; tests
+    pass a future date to simulate a practice gap (same pattern as
+    schedule_review/due_reviews).
+
+    Returns {"subjects": [...], "lessons": [...]} (lessons also carry
     lesson_id, subject, title, sort_order). With ``grade`` given, every
     lesson of that class and every subject it teaches is listed, with
     unanswered ones as "Not started"; without it, only topics the
     student has actually answered appear.
     """
+    if today is None:
+        today = date.today()
     rows = db.execute(
-        "SELECT a.correct, a.difficulty, a.subject, q.lesson_id" " FROM answers a"
+        "SELECT a.correct, a.difficulty, a.subject, a.answered_at,"
+        " q.lesson_id FROM answers a"
         " JOIN questions q ON q.id = a.question_id"
         " WHERE a.user_id = ? AND a.is_synthetic = 0 ORDER BY a.id",
         (user_id,),
@@ -310,10 +407,10 @@ def compute_mastery(db, user_id, grade=None):
     by_lesson = {}
     by_subject = {}
     for r in rows:
-        by_lesson.setdefault(r["lesson_id"], []).append(
-            (r["correct"], r["difficulty"]))
-        by_subject.setdefault(r["subject"], []).append(
-            (r["correct"], r["difficulty"]))
+        pair = (r["correct"], r["difficulty"],
+                _parse_answer_date(r["answered_at"]))
+        by_lesson.setdefault(r["lesson_id"], []).append(pair)
+        by_subject.setdefault(r["subject"], []).append(pair)
 
     if grade is not None:
         lessons = db.execute(
@@ -335,44 +432,38 @@ def compute_mastery(db, user_id, grade=None):
 
     lesson_list = []
     for r in lessons:
-        pairs = by_lesson.get(r["id"], [])
-        flags = [c for c, _ in pairs]
-        mastery = _recent_weighted_accuracy(
-            flags, [d for _, d in pairs])
-        lesson_list.append({
+        entry = _mastery_entry(by_lesson.get(r["id"], []), today)
+        entry.update({
             "lesson_id": r["id"], "subject": r["subject"],
             "title": r["title"], "sort_order": r["sort_order"],
-            "mastery": mastery, "n": len(flags),
-            "band": mastery_band(mastery, len(flags)),
         })
+        lesson_list.append(entry)
     subject_list = []
     for subject in subjects:
-        pairs = by_subject.get(subject, [])
-        flags = [c for c, _ in pairs]
-        mastery = _recent_weighted_accuracy(
-            flags, [d for _, d in pairs])
-        subject_list.append({
-            "subject": subject, "mastery": mastery, "n": len(flags),
-            "band": mastery_band(mastery, len(flags)),
-        })
+        entry = _mastery_entry(by_subject.get(subject, []), today)
+        entry["subject"] = subject
+        subject_list.append(entry)
     return {"subjects": subject_list, "lessons": lesson_list}
 
 
-def student_mastery_summary(db, user_id, grade=None):
+def student_mastery_summary(db, user_id, grade=None, today=None):
     """One-line mastery summary for a student: how many subjects are
     Mastered, how many are in progress (answered but not mastered),
-    how many are not started, and how many real answers back it up.
-    All counts come from compute_mastery, so they are real or absent."""
-    mastery = compute_mastery(db, user_id, grade)
+    how many are not started, how many are fading (decay has dropped
+    them after a week or more without practice), and how many real
+    answers back it up. All counts come from compute_mastery, so they
+    are real or absent. ``today`` is passed through for tests."""
+    mastery = compute_mastery(db, user_id, grade, today=today)
     mastered = sum(1 for s in mastery["subjects"]
                    if s["band"] == BAND_MASTERED)
     in_progress = sum(1 for s in mastery["subjects"]
                       if s["n"] > 0 and s["band"] != BAND_MASTERED)
     not_started = sum(1 for s in mastery["subjects"] if s["n"] == 0)
+    fading = sum(1 for s in mastery["subjects"] if s["fading"])
     total_answers = sum(s["n"] for s in mastery["subjects"])
     return {
         "mastered": mastered, "in_progress": in_progress,
-        "not_started": not_started,
+        "not_started": not_started, "fading": fading,
         "total_subjects": len(mastery["subjects"]),
         "total_answers": total_answers,
     }
@@ -465,36 +556,74 @@ def due_reviews(db, user_id, limit=10, today=None):
     ).fetchall()
 
 
-def recommendations(db, user_id, grade, limit=5):
+def _days_phrase(days):
+    if days == 0:
+        return "today"
+    if days == 1:
+        return "1 day ago"
+    return f"{days} days ago"
+
+
+def recommendations(db, user_id, grade, limit=5, today=None):
     """What to study next, built only from this student's real data,
     in this order:
       (a) due spaced-repetition reviews first (most overdue first);
-      (b) the weakest topics — lowest mastery with real answers —
-          each pointing at that subject's first unmastered lesson in
-          the student's class;
-      (c) the next unmastered lesson in the student's class.
-    Each item is {"kind", "label", "lesson_id", "question_id"|None}.
-    Nothing is recommended from invented data: with no answers at all
-    the list is just (c), the first lesson of the class."""
+      (b) fading topics — lessons whose estimated mastery has decayed
+          after a week or more without practice (biggest drop first),
+          so the student revises before it is forgotten;
+      (c) the weakest topics — lowest effective mastery with real
+          answers — each pointing at that subject's first unmastered
+          lesson in the student's class;
+      (d) the next unmastered lesson in the student's class.
+    Each item is {"kind", "label", "reason", "lesson_id",
+    "question_id"|None}. The ``reason`` is one plain sentence a
+    student understands, derived only from their real data (their
+    correct/total counts, how long since they practised, the review
+    due date) — never an invented score. Nothing is recommended from
+    invented data: with no answers at all the list is just (d), the
+    first lesson of the class. ``today`` defaults to the real today;
+    tests pass a future date to simulate a practice gap."""
+    if today is None:
+        today = date.today()
     recs = []
     seen_lessons = set()
 
-    def _add(kind, label, lesson_id, question_id=None):
+    def _add(kind, label, reason, lesson_id, question_id=None):
         if lesson_id in seen_lessons:
             return
         seen_lessons.add(lesson_id)
-        recs.append({"kind": kind, "label": label,
+        recs.append({"kind": kind, "label": label, "reason": reason,
                      "lesson_id": lesson_id, "question_id": question_id})
 
-    # (a) Due reviews.
-    for r in due_reviews(db, user_id, limit=limit):
-        _add("review", f"Revise: {r['question']}", r["lesson_id"],
-             r["question_id"])
+    mastery = compute_mastery(db, user_id, grade, today=today)
+    lessons = mastery["lessons"]
+    lesson_by_id = {lesson["lesson_id"]: lesson for lesson in lessons}
+
+    # (a) Due reviews. A due review on a fading lesson says so: the
+    # spaced-repetition date and the forgetting curve agree that now
+    # is the moment to revise.
+    for r in due_reviews(db, user_id, limit=limit, today=today):
+        due = _parse_answer_date(r["due"])
+        overdue = (today - due).days if due is not None else 0
+        lesson = lesson_by_id.get(r["lesson_id"])
+        if lesson is not None and lesson["fading"]:
+            reason = (
+                f"Not practised for "
+                f"{lesson['days_since_last_practised']} days — memory "
+                f"fades, and this revision is due"
+                f"{' ' + _days_phrase(overdue) if overdue > 0 else ' today'}"
+                f"; answering it now helps you remember")
+        elif overdue > 0:
+            reason = (f"Due for revision — it was due "
+                      f"{_days_phrase(overdue)}; answering it now helps "
+                      f"you remember")
+        else:
+            reason = ("Due for revision today — answering it now helps "
+                      "you remember")
+        _add("review", f"Revise: {r['question']}", reason,
+             r["lesson_id"], r["question_id"])
         if len(recs) >= limit:
             return recs
-
-    mastery = compute_mastery(db, user_id, grade)
-    lessons = mastery["lessons"]
 
     def _first_unmastered(subject=None):
         # First lesson of the (subject's) class the student has not
@@ -509,27 +638,68 @@ def recommendations(db, user_id, grade, limit=5):
                 return lesson
         return None
 
-    # (b) Weakest topics first.
+    # (b) Fading topics: decay has visibly cost estimated mastery.
+    fading = [lesson for lesson in lessons if lesson["fading"]]
+    fading.sort(key=lambda l: -(l["raw_mastery"] - l["mastery"]))
+    fading_subjects = set()
+    for lesson in fading:
+        fading_subjects.add(lesson["subject"])
+        _add("fading_topic",
+             f"Revise {lesson['subject']}: {lesson['title']}",
+             f"Not practised for {lesson['days_since_last_practised']} "
+             f"days — memory fades, revise to keep it (you got "
+             f"{lesson['correct']} of {lesson['n']} right here)",
+             lesson["lesson_id"])
+        if len(recs) >= limit:
+            return recs
+
+    # (c) Weakest topics first. A subject already covered by a fading
+    # lesson above is skipped, so the list stays varied instead of
+    # recommending the same subject twice.
     weak = [s for s in mastery["subjects"] if s["n"] > 0
-            and s["band"] != BAND_MASTERED]
+            and s["band"] != BAND_MASTERED
+            and s["subject"] not in fading_subjects]
     weak.sort(key=lambda s: (s["mastery"] if s["mastery"] is not None
                              else 1.0))
     for subject in weak:
         lesson = _first_unmastered(subject["subject"])
         if lesson is not None:
-            pct = int(100 * subject["mastery"])
+            if subject["fading"]:
+                reason = (
+                    f"Not practised for "
+                    f"{subject['days_since_last_practised']} days — "
+                    f"memory fades, revise to keep it (you got "
+                    f"{subject['correct']} of {subject['n']} "
+                    f"{subject['subject']} questions right)")
+            else:
+                reason = (
+                    f"You got {subject['correct']} of {subject['n']} "
+                    f"{subject['subject']} questions right — a little "
+                    f"practice here helps most")
             _add("weak_topic",
-                 f"Practise {subject['subject']} — {subject['n']} answers,"
-                 f" {pct}% right so far: {lesson['title']}",
-                 lesson["lesson_id"])
+                 f"Practise {subject['subject']} — "
+                 f"{subject['correct']}/{subject['n']} right so far: "
+                 f"{lesson['title']}",
+                 reason, lesson["lesson_id"])
         if len(recs) >= limit:
             return recs
 
-    # (c) Next unmastered lesson in the student's class.
+    # (d) Next unmastered lesson in the student's class.
     lesson = _first_unmastered()
     if lesson is not None:
+        if lesson["n"] == 0:
+            reason = "Your next new lesson"
+        elif lesson["fading"]:
+            reason = (
+                f"Not practised for "
+                f"{lesson['days_since_last_practised']} days — memory "
+                f"fades, revise to keep it")
+        else:
+            reason = (f"You have answered {lesson['n']} question"
+                      f"{'s' if lesson['n'] != 1 else ''} here and not "
+                      f"mastered it yet — keep going")
         _add("next_lesson", f"Next lesson: {lesson['title']}"
-             f" ({lesson['subject']})", lesson["lesson_id"])
+             f" ({lesson['subject']})", reason, lesson["lesson_id"])
     return recs[:limit]
 
 
@@ -605,7 +775,10 @@ def study_plan(db, user_id, grade, exam_date, today=None):
     "adherence_7d"}. exam_date/today are datetime.date objects."""
     today = today or date.today()
     days_left = (exam_date - today).days
-    mastery = compute_mastery(db, user_id, grade)
+    # Effective (decayed) mastery as of the plan's today, so a subject
+    # left unpractised for weeks is planned as weak again, not as the
+    # Mastered it once was.
+    mastery = compute_mastery(db, user_id, grade, today=today)
     subjects = sorted(
         mastery["subjects"],
         key=lambda s: (s["mastery"] if s["mastery"] is not None else -1.0),
@@ -647,6 +820,10 @@ def study_plan(db, user_id, grade, exam_date, today=None):
                 todays.append({
                     "subject": s["subject"],
                     "mastery": s["mastery"], "band": s["band"],
+                    "raw_mastery": s["raw_mastery"],
+                    "days_since_last_practised":
+                        s["days_since_last_practised"],
+                    "fading": s["fading"],
                     "lesson_id": lesson["lesson_id"] if lesson else None,
                     "lesson_title": lesson["title"] if lesson else None,
                     "covered": lesson is None,
@@ -794,5 +971,5 @@ def weekly_summary(db, user_id, grade=None, today=None):
         "plan_done_7d": plan_done_7d,
         "mocks_7d": mocks, "exams_7d": exams,
         "streak": streak["streak"],
-        "mastery": student_mastery_summary(db, user_id, grade),
+        "mastery": student_mastery_summary(db, user_id, grade, today=today),
     }

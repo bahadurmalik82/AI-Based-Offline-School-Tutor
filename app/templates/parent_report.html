@@ -35,7 +35,9 @@
   {% if weekly.mastery.total_answers %}
   <p>{{ weekly.mastery.mastered }} subject{{ 's' if weekly.mastery.mastered != 1 }} mastered ·
   {{ weekly.mastery.in_progress }} in progress ·
-  {{ weekly.mastery.not_started }} not started
+  {{ weekly.mastery.not_started }} not started{% if weekly.mastery.fading %} ·
+  🍂 {{ weekly.mastery.fading }} fading — not practised for a week or
+  more, revise soon to keep it{% endif %}
   ({{ weekly.mastery.total_answers }} real answers in total).</p>
   {% else %}
   <p class="muted">No real answers yet.</p>

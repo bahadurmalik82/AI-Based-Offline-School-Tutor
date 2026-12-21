@@ -39,9 +39,12 @@
       <p>
       {% if r.kind == 'review' %}
         🔁 <b>{{ r.label }}</b> — <a href="{{ url_for('main.revise') }}">Revise now →</a>
+      {% elif r.kind == 'fading_topic' %}
+        🍂 {{ r.label }} — <a href="{{ url_for('main.quiz', lesson_id=r.lesson_id) }}">Revise now →</a>
       {% else %}
         📚 {{ r.label }} — <a href="{{ url_for('main.quiz', lesson_id=r.lesson_id) }}">Start quiz →</a>
       {% endif %}
+      {% if r.reason %}<br><span class="muted">Why: {{ r.reason }}</span>{% endif %}
       </p>
     {% endfor %}
   {% else %}
@@ -63,16 +66,16 @@
 <div class="panel glass">
   <h2>📊 My mastery</h2>
   {% for s in mastery.subjects %}
-    <p><b>{{ s.subject }}</b> — {{ s.band }}{% if s.n %} ({{ (s.mastery * 100) | int }}% from {{ s.n }} answer{{ 's' if s.n != 1 else '' }}){% else %} (no answers yet){% endif %}</p>
+    <p><b>{{ s.subject }}</b> — {{ s.band }}{% if s.n %} (estimated {{ (s.mastery * 100) | int }}% now · {{ s.correct }}/{{ s.n }} right{% if s.days_since_last_practised == 0 %} · practised today{% elif s.days_since_last_practised == 1 %} · last practised yesterday{% elif s.days_since_last_practised is not none %} · last practised {{ s.days_since_last_practised }} days ago{% endif %}){% if s.fading %} — <b>🍂 Fading — revise to keep it</b>{% endif %}{% else %} (no answers yet){% endif %}</p>
     {% if s.mastery is not none %}
     <div class="bar-wrap"><div class="bar" data-w="{{ (s.mastery * 100) | int }}"></div></div>
     {% endif %}
   {% endfor %}
   <h3>Per lesson (Class {{ grade }})</h3>
   {% for l in mastery.lessons %}
-    <p>{{ l.title }} ({{ l.subject }}) — <b>{{ l.band }}</b>{% if l.n %} · {{ l.n }} answers{% endif %}</p>
+    <p>{{ l.title }} ({{ l.subject }}) — <b>{{ l.band }}</b>{% if l.n %} · estimated {{ (l.mastery * 100) | int }}% now · {{ l.correct }}/{{ l.n }} right{% if l.days_since_last_practised == 0 %} · practised today{% elif l.days_since_last_practised == 1 %} · last practised yesterday{% elif l.days_since_last_practised is not none %} · last practised {{ l.days_since_last_practised }} days ago{% endif %}{% if l.fading %} · <b>🍂 Fading — revise to keep it</b>{% endif %}{% endif %}</p>
   {% endfor %}
-  <p class="muted">Mastery counts your later answers more than your early ones. A topic is Mastered at 80% or more with at least 5 answers.</p>
+  <p class="muted">Mastery is estimated from your real answers and counts your later answers more than your early ones. A topic is Mastered at 80% or more with at least 5 answers. Estimated mastery fades if you don't practise — about half after 30 days — so a topic can move back from Mastered to Practising. Answer again to bring it back up.</p>
 </div>
 <div class="panel glass">
   <h2>📚 Daily revision — revise these first</h2>

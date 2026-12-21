@@ -13,9 +13,9 @@
   {% endfor %}
   <h2>🎯 Mastery</h2>
   {% if mastery_summary.total_answers %}
-    <p>{{ mastery_summary.mastered }} subject{{ 's' if mastery_summary.mastered != 1 else '' }} mastered · {{ mastery_summary.in_progress }} in progress · {{ mastery_summary.not_started }} not started ({{ mastery_summary.total_answers }} real answers).</p>
+    <p>{{ mastery_summary.mastered }} subject{{ 's' if mastery_summary.mastered != 1 else '' }} mastered · {{ mastery_summary.in_progress }} in progress · {{ mastery_summary.not_started }} not started{% if mastery_summary.fading %} · {{ mastery_summary.fading }} fading (not practised for a week or more — estimated mastery decays about half in 30 days){% endif %} ({{ mastery_summary.total_answers }} real answers).</p>
     {% for l in mastery.lessons %}
-      <p>{{ l.title }} ({{ l.subject }}) — <b>{{ l.band }}</b>{% if l.n %} · {{ l.n }} answers{% endif %}</p>
+      <p>{{ l.title }} ({{ l.subject }}) — <b>{{ l.band }}</b>{% if l.n %} · estimated {{ (l.mastery * 100) | int }}% now · {{ l.correct }}/{{ l.n }} right{% if l.days_since_last_practised %} · last practised {{ l.days_since_last_practised }} day{{ 's' if l.days_since_last_practised != 1 }} ago{% endif %}{% if l.fading %} · 🍂 fading — revise to keep it{% endif %}{% endif %}</p>
     {% endfor %}
   {% else %}
     <p class="muted">No real answers yet.</p>
