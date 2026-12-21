@@ -5,11 +5,11 @@
   {% if not young_mode %}
   <span class="badge">{{ lesson.subject }} · Level {{ lesson.level }}</span>
   <span class="badge badge-gold">Question {{ done + 1 }} of {{ total }}</span>
-  <div class="bar-wrap"><div class="bar" style="width:{{ (100 * done / total) | int }}%"></div></div>
+  <div class="bar-wrap" aria-hidden="true"><div class="bar" style="width:{{ (100 * done / total) | int }}%"></div></div>
   {% endif %}
   <h1 style="font-size:1.5rem">{{ q.question }}</h1>
   <p>
-    <button class="btn{% if young_mode %} btn-gold{% else %} btn-small btn-gold{% endif %}" type="button" onclick="ostSpeak(quizSpeakText, {msgEl: document.getElementById('quiz-listen-msg')})">🔊 Listen</button>
+    <button class="btn{% if young_mode %} btn-gold{% else %} btn-small btn-gold{% endif %}" type="button" onclick="ostSpeak(quizSpeakText, {msgEl: document.getElementById('quiz-listen-msg')})" aria-label="Listen read aloud"><span aria-hidden="true">🔊</span> Listen</button>
     <span id="quiz-listen-msg" class="muted"></span>
   </p>
   <form method="post" action="{{ url_for('main.answer', lesson_id=lesson.id) }}">

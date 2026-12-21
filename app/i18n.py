@@ -79,6 +79,10 @@ LABELS = {
         "child_code": "Child's linking code",
         "this_week": "this week",
         "printable_report": "Printable weekly report",
+        "skip_to_content": "Skip to content",
+        "open_menu": "Open menu", "close_menu": "Close menu",
+        "search": "Search", "search_lessons": "Search lessons",
+        "toggle_theme": "Toggle day/night mode",
     },
     "ur": {
         "home": "ہوم", "lessons": "اسباق", "progress": "میری پیش رفت",
@@ -121,6 +125,10 @@ LABELS = {
         "child_code": "بچے کا جوڑنے کا کوڈ",
         "this_week": "اس ہفتے",
         "printable_report": "چھپنے والی ہفتہ وار رپورٹ",
+        "skip_to_content": "مواد پر جائیں",
+        "open_menu": "مینیو کھولیں", "close_menu": "مینیو بند کریں",
+        "search": "تلاش", "search_lessons": "اسباق تلاش کریں",
+        "toggle_theme": "دن/رات کا موڈ بدلیں",
     },
     "sd": {
         "home": "گهر", "lessons": "سبق", "progress": "منهنجي ترقي",
@@ -163,6 +171,10 @@ LABELS = {
         "child_code": "ٻار جو جوڙڻ جو ڪوڊ",
         "this_week": "هن هفتي",
         "printable_report": "ڇپجندڙ هفتيوار رپورٽ",
+        "skip_to_content": "مواد ڏانهن وڃو",
+        "open_menu": "مينيو کوليو", "close_menu": "مينيو بند ڪريو",
+        "search": "ڳولا", "search_lessons": "سبق ڳوليو",
+        "toggle_theme": "ڏينهن/رات جو موڊ بدليو",
     },
 }
 

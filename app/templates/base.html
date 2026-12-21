@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ lang }}">
+<html lang="{{ lang }}" dir="{{ 'rtl' if lang in ('ur', 'sd') else 'ltr' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,6 +14,7 @@
 {% if simple_mode %}{% set _ = body_classes.append('simple-mode') %}{% endif %}
 {% if young_mode %}{% set _ = body_classes.append('young-mode') %}{% endif %}
 <body{% if body_classes %} class="{{ body_classes|join(' ') }}"{% endif %} data-lang="{{ lang }}">
+<a class="skip-link" href="#main-content">{{ t.skip_to_content }}</a>
 <div class="bg-orbs" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span></div>
 
 {# Active sidebar item, from the current route — no Python changes needed. #}
@@ -40,7 +41,7 @@
 
 <div class="app-shell">
   <aside class="sidebar glass" id="sidebar" aria-label="Main navigation">
-    <a class="sidebar-brand" href="{{ url_for('main.home') }}">📚 <span>Offline School Tutor</span></a>
+    <a class="sidebar-brand" href="{{ url_for('main.home') }}"><span aria-hidden="true">📚</span> <span>Offline School Tutor</span></a>
     {% if session.get('user_id') %}
     <nav class="sidebar-nav" aria-label="Sections">
       <a href="{{ url_for('main.home') }}" class="side-link{% if nav_active == 'home' %} active{% endif %}"{% if nav_active == 'home' %} aria-current="page"{% endif %}><span class="side-icon" aria-hidden="true">🏠</span><span>{{ t.home }}</span></a>
@@ -80,30 +81,31 @@
 
   <div class="main-col">
     <header class="topbar glass">
-      <button type="button" class="hamburger" id="sidebar-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">☰</button>
-      <a class="brand" href="{{ url_for('main.home') }}">📚 <span class="brand-full">Offline School Tutor</span><span class="brand-short">Tutor</span></a>
+      <button type="button" class="hamburger" id="sidebar-toggle" aria-label="{{ t.open_menu }}" data-open-label="{{ t.open_menu }}" data-close-label="{{ t.close_menu }}" aria-expanded="false" aria-controls="sidebar"><span aria-hidden="true">☰</span></button>
+      <a class="brand" href="{{ url_for('main.home') }}"><span aria-hidden="true">📚</span> <span class="brand-full">Offline School Tutor</span><span class="brand-short">Tutor</span></a>
       <form class="topbar-search" action="{{ url_for('main.search') }}" method="get" role="search">
-        <input type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search lessons…" aria-label="Search lessons">
-        <button type="submit" aria-label="Search">🔍</button>
+        <label class="visually-hidden" for="topbar-search-q">{{ t.search_lessons }}</label>
+        <input type="search" id="topbar-search-q" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search lessons…" aria-label="{{ t.search_lessons }}">
+        <button type="submit" aria-label="{{ t.search }}"><span aria-hidden="true">🔍</span></button>
       </form>
       <div class="topbar-actions">
         <span class="lang-switch">
-          {% for code, name in lang_names.items() %}<a href="{{ url_for('main.set_lang', code=code) }}"{% if code == lang %} class="lang-active"{% endif %}>{{ name }}</a>{% if not loop.last %} | {% endif %}{% endfor %}
+          {% for code, name in lang_names.items() %}<a href="{{ url_for('main.set_lang', code=code) }}" lang="{{ code }}" hreflang="{{ code }}"{% if code == lang %} class="lang-active" aria-current="true"{% endif %}>{{ name }}</a>{% if not loop.last %} | {% endif %}{% endfor %}
         </span>
-        <button type="button" class="btn btn-small btn-ghost theme-toggle" onclick="toggleTheme()" aria-label="Toggle day/night mode"><span id="theme-icon" aria-hidden="true">🌙</span> <span class="theme-label">{{ t.day }}</span></button>
+        <button type="button" class="btn btn-small btn-ghost theme-toggle" onclick="toggleTheme()" aria-label="{{ t.toggle_theme }}" aria-pressed="false"><span id="theme-icon" aria-hidden="true">🌙</span> <span class="theme-label">{{ t.day }}</span></button>
         {% if session.get('user_id') %}
-          <a class="user-chip" href="{{ url_for('main.profile') }}" title="My profile — {{ session.get('username') }}" style="text-decoration:none">👤 {{ session.get('username') }}</a>
-          <a class="btn btn-small btn-logout" href="{{ url_for('main.logout') }}">🚪 {{ t.logout }}</a>
+          <a class="user-chip" href="{{ url_for('main.profile') }}" title="My profile — {{ session.get('username') }}" style="text-decoration:none"><span aria-hidden="true">👤</span> {{ session.get('username') }}</a>
+          <a class="btn btn-small btn-logout" href="{{ url_for('main.logout') }}" aria-label="{{ t.logout }}"><span aria-hidden="true">🚪</span> {{ t.logout }}</a>
         {% else %}
           <a class="btn btn-small btn-ghost" href="{{ url_for('main.login') }}">{{ t.login }}</a>
           <a class="btn btn-small" href="{{ url_for('main.register') }}">{{ t.join }}</a>
         {% endif %}
       </div>
     </header>
-    <main class="container">
+    <main class="container" id="main-content" tabindex="-1">
       {% with messages = get_flashed_messages() %}
         {% if messages %}
-          {% for m in messages %}<div class="flash glass">{{ m }}</div>{% endfor %}
+          {% for m in messages %}<div class="flash glass" role="status">{{ m }}</div>{% endfor %}
         {% endif %}
       {% endwith %}
       {% block content %}{% endblock %}
@@ -119,7 +121,10 @@
   })();
   function applyThemeIcon() {
     var icon = document.getElementById('theme-icon');
-    if (icon) icon.textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    var dark = document.body.classList.contains('dark');
+    if (icon) icon.textContent = dark ? '☀️' : '🌙';
+    var btn = document.querySelector('.theme-toggle');
+    if (btn) btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
   }
   function toggleTheme() {
     var dark = document.body.classList.toggle('dark');
@@ -137,7 +142,7 @@
     sb.classList.toggle('open', willOpen);
     bd.classList.toggle('show', willOpen);
     btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-    btn.setAttribute('aria-label', willOpen ? 'Close menu' : 'Open menu');
+    btn.setAttribute('aria-label', willOpen ? btn.getAttribute('data-close-label') : btn.getAttribute('data-open-label'));
   }
   document.getElementById('sidebar-toggle').addEventListener('click', function () { setSidebar(); });
   document.getElementById('sidebar-backdrop').addEventListener('click', function () { setSidebar(false); });

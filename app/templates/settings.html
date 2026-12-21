@@ -7,18 +7,18 @@
   <h2>👤 My account</h2>
   <form method="post">
     <input type="hidden" name="form" value="profile">
-    <label>Full name</label>
-    <input name="full_name" value="{{ user.full_name }}" required>
+    <label for="settings-full-name">Full name</label>
+    <input id="settings-full-name" name="full_name" autocomplete="name" value="{{ user.full_name }}" required>
     {% if user.role == 'student' %}
-    <label>Class</label>
-    <select name="grade">
+    <label for="settings-grade">Class</label>
+    <select id="settings-grade" name="grade">
       {% for g in range(1, 13) %}
       <option value="{{ g }}"{% if g == user.grade %} selected{% endif %}>Class {{ g }}</option>
       {% endfor %}
     </select>
     {% endif %}
-    <label>Display language</label>
-    <select name="lang">
+    <label for="settings-lang">Display language</label>
+    <select id="settings-lang" name="lang">
       {% for code, name in lang_names.items() %}
       <option value="{{ code }}"{% if code == lang %} selected{% endif %}>{{ name }}</option>
       {% endfor %}
@@ -50,12 +50,12 @@
   <h2>🔑 Change password</h2>
   <form method="post">
     <input type="hidden" name="form" value="password">
-    <label>Current password</label>
-    <input type="password" name="current_password" required>
-    <label>New password (at least 8 characters)</label>
-    <input type="password" name="new_password" required>
-    <label>New password again</label>
-    <input type="password" name="confirm_password" required>
+    <label for="settings-current-password">Current password</label>
+    <input id="settings-current-password" type="password" name="current_password" autocomplete="current-password" required>
+    <label for="settings-new-password">New password (at least 8 characters)</label>
+    <input id="settings-new-password" type="password" name="new_password" autocomplete="new-password" required>
+    <label for="settings-confirm-password">New password again</label>
+    <input id="settings-confirm-password" type="password" name="confirm_password" autocomplete="new-password" required>
     <button class="btn" type="submit">Change password →</button>
   </form>
 </div>

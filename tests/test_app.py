@@ -2289,3 +2289,79 @@ def test_phase31_fading_recommendation_and_progress_page(client):
     assert "last practised" in body and "days ago" in body
     assert "Why:" in body and "memory fades" in body
     assert "estimated" in body and "8/8 right" in body
+
+
+def test_phase32_rtl_for_urdu_sindhi_ltr_for_english(client):
+    c, _ = client
+    body = c.get("/").data.decode()
+    assert '<html lang="en" dir="ltr">' in body
+    c.get("/lang/ur")
+    body = c.get("/").data.decode()
+    assert '<html lang="ur" dir="rtl">' in body
+    assert "مواد پر جائیں" in body  # skip link, localised
+    c.get("/lang/sd")
+    body = c.get("/").data.decode()
+    assert '<html lang="sd" dir="rtl">' in body
+    c.get("/lang/en")
+    body = c.get("/").data.decode()
+    assert '<html lang="en" dir="ltr">' in body
+    # The lesson's Urdu line is RTL even on an English page, and the
+    # English body block is explicitly LTR for RTL UI pages.
+    _register(c, grade="5")
+    lesson = c.get("/lesson/1").data.decode()
+    assert 'class="urdu" dir="rtl" lang="ur"' in lesson
+    assert 'id="body-en" dir="ltr" lang="en"' in lesson
+    assert 'id="body-ur" dir="rtl"' in lesson
+
+
+def test_phase32_skip_link_landmarks_and_aria_labels(client):
+    c, _ = client
+    body = c.get("/").data.decode()
+    # Skip link is the first focusable element and points at <main>.
+    assert body.index('class="skip-link"') < body.index("<aside")
+    assert 'href="#main-content"' in body
+    assert "Skip to content" in body
+    assert '<main class="container" id="main-content" tabindex="-1">' in body
+    assert '<header class="topbar glass">' in body
+    assert 'aria-label="Toggle day/night mode"' in body
+    assert 'aria-label="Open menu"' in body
+    assert 'aria-label="Search lessons"' in body
+    assert 'for="topbar-search-q"' in body
+    # Login form inputs have associated labels.
+    login = c.get("/login").data.decode()
+    assert 'for="login-username"' in login and 'id="login-username"' in login
+    assert 'for="login-password"' in login and 'id="login-password"' in login
+    # Logged in: logout control carries an aria-label.
+    _register(c, grade="5")
+    body = c.get("/").data.decode()
+    assert 'aria-label="Logout"' in body
+    # Read-aloud button is labelled, its emoji decorative.
+    lesson = c.get("/lesson/1").data.decode()
+    assert 'aria-label="Listen to this lesson read aloud"' in lesson
+
+
+def test_phase32_print_rtl_dark_and_focus_css(client):
+    c, _ = client
+    css = c.get("/static/style.css").data.decode()
+    # Print: chrome hidden, black-on-white, full width, sane breaks.
+    assert "@media print" in css
+    print_css = css.rsplit("@media print", 1)[1]
+    for needle in (".sidebar", ".topbar", ".flash", "button",
+                   "background: #fff !important", "color: #000 !important",
+                   "max-width: none", "page-break-inside: avoid",
+                   "#certificate-card", "@page"):
+        assert needle in print_css, needle
+    # RTL mirroring + bidi isolation + logical properties.
+    assert '[dir="rtl"] .sidebar' in css
+    assert '[dir="rtl"] .bar' in css
+    assert "unicode-bidi: isolate" in css
+    assert "margin-inline-start: auto" in css
+    assert "border-inline-start" in css
+    # Accessibility: skip link, visible focus, 44px targets.
+    assert ".skip-link:focus-visible" in css
+    assert "outline: 3px solid var(--focus)" in css
+    assert "min-height: 44px" in css
+    # Dark theme: readable muted/badge/Urdu colours via variables.
+    assert "--ink-soft: #aebfd3" in css
+    assert "--badge-gold-ink: #fcd34d" in css
+    assert "--urdu: #c4b5fd" in css

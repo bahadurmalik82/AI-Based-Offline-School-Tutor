@@ -16,7 +16,7 @@
   <h2>📊 Subject analysis (weakest first)</h2>
   {% for s in breakdown %}
     <p>{{ subject_icons.get(s.subject, '📚') }} <b>{{ s.subject }}</b> — {{ s.correct }}/{{ s.n }} correct ({{ s.pct }}%)</p>
-    <div class="bar-wrap"><div class="bar{% if s.pct >= 60 %} bar-good{% elif s.pct >= 40 %} bar-gold{% endif %}" style="width:{{ s.pct }}%"></div></div>
+    <div class="bar-wrap" aria-hidden="true"><div class="bar{% if s.pct >= 60 %} bar-good{% elif s.pct >= 40 %} bar-gold{% endif %}" style="width:{{ s.pct }}%"></div></div>
   {% endfor %}
   {% if weakest and weakest.pct < 100 %}
   <p>🎯 <b>Work on {{ weakest.subject }} first</b> — it cost you the most marks in this mock.

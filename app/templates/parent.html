@@ -7,10 +7,10 @@
 <div class="panel glass form-narrow">
   <h2>🔗 {{ t.link_child }}</h2>
   <form method="post">
-    <label>{{ t.child_username }}</label>
-    <input name="child_username" placeholder="e.g. ayesha" required>
-    <label>{{ t.child_code }}</label>
-    <input name="link_code" placeholder="e.g. K7M2QX" maxlength="6" required>
+    <label for="child-username">{{ t.child_username }}</label>
+    <input id="child-username" name="child_username" placeholder="e.g. ayesha" required>
+    <label for="child-link-code">{{ t.child_code }}</label>
+    <input id="child-link-code" name="link_code" placeholder="e.g. K7M2QX" maxlength="6" required>
     <p class="muted">Your child finds this 6-letter code on their progress page.</p>
     <button class="btn" type="submit">{{ t.link_child }} →</button>
   </form>

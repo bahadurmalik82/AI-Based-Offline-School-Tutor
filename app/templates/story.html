@@ -6,8 +6,8 @@
   <h1>{{ story.title }}</h1>
   <p class="urdu">{{ story.title_urdu }}</p>
   <p>
-    <button class="btn btn-small btn-gold" type="button" id="listen-btn" onclick="readStory()">🔊 Listen</button>
-    <button class="btn btn-small btn-ghost" type="button" id="stop-btn" onclick="stopStory()" style="display:none">⏹ Stop</button>
+    <button class="btn btn-small btn-gold" type="button" id="listen-btn" onclick="readStory()" aria-label="Listen read aloud"><span aria-hidden="true">🔊</span> Listen</button>
+    <button class="btn btn-small btn-ghost" type="button" id="stop-btn" onclick="stopStory()" style="display:none" aria-label="Stop reading aloud"><span aria-hidden="true">⏹</span> Stop</button>
     <span id="listen-msg" class="muted"></span>
   </p>
   {% for para in story.paragraphs %}

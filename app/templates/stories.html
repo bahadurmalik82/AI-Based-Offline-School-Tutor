@@ -10,7 +10,7 @@
   {% for s in stories %}
   <a href="{{ url_for('main.story', slug=s.slug) }}" style="text-decoration:none;color:inherit">
     <div class="card glass">
-      <div class="emoji">📖</div>
+      <div class="emoji" aria-hidden="true">📖</div>
       <span class="badge">Class {{ s.grade }}</span>
       <h2>{{ s.title }}</h2>
       <p class="urdu">{{ s.title_urdu }}</p>

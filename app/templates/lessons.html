@@ -10,7 +10,7 @@
   {% for subject, items in by_subject.items() %}
   <a href="{{ url_for('main.lesson', lesson_id=items[0].id) }}" style="text-decoration:none;color:inherit">
     <div class="card glass young-subject-card">
-      <div class="emoji">{{ subject_icons.get(subject, '📚') }}</div>
+      <div class="emoji" aria-hidden="true">{{ subject_icons.get(subject, '📚') }}</div>
       <h2>{{ subject }}</h2>
     </div>
   </a>

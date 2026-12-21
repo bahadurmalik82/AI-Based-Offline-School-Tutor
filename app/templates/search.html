@@ -3,8 +3,9 @@
 {% block content %}
 <h1>🔍 Search</h1>
 <form class="topbar-search" action="{{ url_for('main.search') }}" method="get" role="search" style="max-width:480px">
-  <input type="search" name="q" value="{{ q }}" placeholder="Search lessons, questions and stories…" aria-label="Search">
-  <button type="submit" aria-label="Search">🔍</button>
+  <label class="visually-hidden" for="search-q">{{ t.search }}</label>
+  <input type="search" id="search-q" name="q" value="{{ q }}" placeholder="Search lessons, questions and stories…" aria-label="{{ t.search }}">
+  <button type="submit" aria-label="{{ t.search }}"><span aria-hidden="true">🔍</span></button>
 </form>
 
 {% if not q %}

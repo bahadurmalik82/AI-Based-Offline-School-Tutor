@@ -5,8 +5,18 @@
   --ink-soft: #33507a;
   --accent: #0e7490;
   --accent-2: #f59e0b;
-  --good: #16a34a;
-  --bad: #dc2626;
+  --good: #15803d;
+  --bad: #b91c1c;
+  --surface: rgba(255, 255, 255, 0.65);
+  --surface-strong: rgba(255, 255, 255, 0.85);
+  --border-soft: rgba(15, 36, 64, 0.16);
+  --track: rgba(15, 36, 64, 0.14);
+  --urdu: #6d28d9;
+  --badge-bg: rgba(14, 116, 144, 0.14);
+  --badge-gold-bg: rgba(245, 158, 11, 0.22);
+  --badge-gold-ink: #92400e;
+  --badge-good-bg: rgba(21, 128, 61, 0.14);
+  --focus: #b45309;
   --glass: rgba(255, 255, 255, 0.55);
   --glass-border: rgba(255, 255, 255, 0.75);
   --shadow: 0 12px 32px rgba(15, 36, 64, 0.18);
@@ -14,7 +24,7 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans", Arial, sans-serif;
+  font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans", "Noto Nastaliq Urdu", "Noto Naskh Arabic", Arial, sans-serif;
   color: var(--ink);
   background: linear-gradient(135deg, #dbeafe 0%, #cffafe 35%, #fef3c7 70%, #e0e7ff 100%);
   background-attachment: fixed;
@@ -46,7 +56,7 @@ body {
   flex: 0 0 248px; width: 248px;
   position: sticky; top: 0; height: 100vh; height: 100dvh;
   display: flex; flex-direction: column;
-  border-radius: 0; border-top: none; border-bottom: none; border-left: none;
+  border-radius: 0; border-top: none; border-bottom: none; border-inline-start: none;
   z-index: 40; overflow-y: auto; padding: 18px 14px;
 }
 .sidebar-brand {
@@ -79,7 +89,7 @@ body {
 }
 .hamburger {
   display: none; align-items: center; justify-content: center;
-  width: 40px; height: 40px; flex: 0 0 40px; font-size: 1.3rem;
+  width: 44px; height: 44px; flex: 0 0 44px; font-size: 1.3rem;
   border-radius: 12px; border: 1px solid var(--glass-border);
   background: rgba(255, 255, 255, 0.7); color: var(--ink); cursor: pointer;
 }
@@ -87,14 +97,16 @@ body {
 .brand { font-weight: 800; font-size: 1.15rem; color: var(--ink); text-decoration: none; white-space: nowrap; }
 .brand span { background: linear-gradient(90deg, var(--accent), #2563eb); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .brand-short { display: none; }
-.topbar-search { display: flex; flex: 0 1 260px; margin-left: auto; min-width: 0; }
+.topbar-search { display: flex; flex: 0 1 260px; margin-inline-start: auto; min-width: 0; }
 .topbar-search input {
   flex: 1 1 auto; min-width: 0; width: auto; margin: 0; padding: 9px 12px;
-  border-radius: 999px 0 0 999px; border-right: none;
+  border-start-start-radius: 999px; border-end-start-radius: 999px;
+  border-start-end-radius: 0; border-end-end-radius: 0; border-inline-end: none;
 }
 .topbar-search button {
   flex: 0 0 auto; padding: 9px 14px; font-size: 1rem; cursor: pointer;
-  border-radius: 0 999px 999px 0; border: 1px solid rgba(15, 36, 64, 0.2);
+  border-start-end-radius: 999px; border-end-end-radius: 999px;
+  border-start-start-radius: 0; border-end-start-radius: 0; border: 1px solid rgba(15, 36, 64, 0.2);
   background: rgba(255, 255, 255, 0.85); color: var(--ink);
 }
 .topbar-actions { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; min-width: 0; }
@@ -134,8 +146,8 @@ body {
 }
 .btn:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 12px 26px rgba(14, 116, 144, 0.45); }
 .btn:active { transform: scale(0.97); }
-.btn-small { padding: 8px 16px; font-size: 0.9rem; }
-.btn-gold { background: linear-gradient(135deg, #f59e0b, #d97706); box-shadow: 0 8px 20px rgba(245, 158, 11, 0.35); }
+.btn-small { padding: 10px 16px; font-size: 0.9rem; }
+.btn-gold { background: linear-gradient(135deg, #b45309, #92400e); box-shadow: 0 8px 20px rgba(245, 158, 11, 0.35); }
 .btn-ghost { background: rgba(255,255,255,0.7); color: var(--ink); box-shadow: none; border: 1px solid var(--glass-border); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 
@@ -148,15 +160,15 @@ input, select, textarea {
 label { font-weight: 700; }
 .form-narrow { max-width: 460px; margin: 0 auto; }
 .muted { color: var(--ink-soft); }
-.urdu { color: #7c3aed; font-size: 1.05rem; }
+.urdu { color: var(--urdu); font-size: 1.05rem; line-height: 1.9; text-align: start; }
 
-.bar-wrap { background: rgba(15,36,64,0.12); border-radius: 999px; height: 18px; overflow: hidden; margin: 8px 0 16px; }
-.bar { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #22d3ee, #2563eb); width: 0; transition: width 0.9s ease; }
+.bar-wrap { background: var(--track); border-radius: 999px; height: 18px; overflow: hidden; margin: 8px 0 16px; }
+.bar { height: 100%; margin-inline-end: auto; border-radius: 999px; background: linear-gradient(90deg, #22d3ee, #2563eb); width: 0; transition: width 0.9s ease; }
 .bar-gold { background: linear-gradient(90deg, #fbbf24, #f59e0b); }
 .bar-good { background: linear-gradient(90deg, #4ade80, #16a34a); }
 
 .option {
-  display: block; width: 100%; text-align: left; padding: 16px 18px; margin: 10px 0;
+  display: block; width: 100%; text-align: start; padding: 16px 18px; margin: 10px 0;
   border-radius: 16px; border: 2px solid rgba(255,255,255,0.8); cursor: pointer;
   background: rgba(255,255,255,0.65); font-size: 1.05rem; font-weight: 600; color: var(--ink);
   transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
@@ -168,11 +180,11 @@ label { font-weight: 700; }
 @keyframes pop { 0% { transform: scale(0.96); } 60% { transform: scale(1.03); } 100% { transform: scale(1); } }
 @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 
-.badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; background: rgba(14,116,144,0.15); color: var(--accent); }
-.badge-gold { background: rgba(245,158,11,0.2); color: #92400e; }
-.badge-good { background: rgba(22,163,74,0.15); color: var(--good); }
+.badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; background: var(--badge-bg); color: var(--accent); }
+.badge-gold { background: var(--badge-gold-bg); color: var(--badge-gold-ink); }
+.badge-good { background: var(--badge-good-bg); color: var(--good); }
 table { width: 100%; border-collapse: collapse; }
-th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid rgba(15,36,64,0.12); }
+th, td { padding: 10px 8px; text-align: start; border-bottom: 1px solid var(--border-soft); }
 th { color: var(--ink-soft); font-size: 0.9rem; }
 .stat-row { display: flex; gap: 16px; flex-wrap: wrap; }
 .stat { flex: 1; min-width: 130px; text-align: center; padding: 18px 10px; }
@@ -181,9 +193,10 @@ th { color: var(--ink-soft); font-size: 0.9rem; }
 /* --- Shell responsive rules: drawer at phone widths, compact topbar --- */
 @media (max-width: 860px) {
   .sidebar {
-    position: fixed; top: 0; left: 0; bottom: 0; height: auto;
+    position: fixed; top: 0; inset-inline-start: 0; bottom: 0; height: auto;
     transform: translateX(-105%); transition: transform 0.28s ease;
-    box-shadow: 0 0 40px rgba(0, 0, 0, 0.3); border-radius: 0 20px 20px 0;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.3);
+    border-start-end-radius: 20px; border-end-end-radius: 20px;
   }
   .sidebar.open { transform: none; }
   .sidebar-backdrop {
@@ -206,14 +219,14 @@ th { color: var(--ink-soft); font-size: 0.9rem; }
   .topbar-search { display: none; }
   .brand-full { display: none; }
   .brand-short { display: inline; }
-  .topbar-actions { margin-left: auto; }
+  .topbar-actions { margin-inline-start: auto; }
   .lang-switch { font-size: 0.85rem; }
 }
 @media (min-width: 561px) { .brand-short { display: none; } }
 
 /* --- Phase 7-10 additions: language switch, mascot, tracing, dark & simple modes, print --- */
 .lang-switch { font-size: 0.9rem; white-space: nowrap; }
-.lang-switch a { margin-left: 6px; color: var(--ink-soft); text-decoration: none; font-weight: 600; }
+.lang-switch a { margin-inline-start: 6px; color: var(--ink-soft); text-decoration: none; font-weight: 600; }
 .lang-switch a:hover { color: var(--accent); }
 .lang-active { color: var(--accent) !important; text-decoration: underline; }
 
@@ -233,7 +246,18 @@ th { color: var(--ink-soft); font-size: 0.9rem; }
 
 /* Day/night mode (toggled in the topbar, remembered in localStorage). */
 body.dark {
-  --ink: #e2e8f0; --ink-soft: #94a3b8; --accent: #38bdf8;
+  --ink: #e2e8f0; --ink-soft: #aebfd3; --accent: #38bdf8;
+  --good: #4ade80; --bad: #fca5a5;
+  --surface: rgba(30, 41, 59, 0.72);
+  --surface-strong: rgba(30, 41, 59, 0.92);
+  --border-soft: rgba(148, 163, 184, 0.38);
+  --track: rgba(148, 163, 184, 0.28);
+  --urdu: #c4b5fd;
+  --badge-bg: rgba(56, 189, 248, 0.18);
+  --badge-gold-bg: rgba(245, 158, 11, 0.20);
+  --badge-gold-ink: #fcd34d;
+  --badge-good-bg: rgba(74, 222, 128, 0.18);
+  --focus: #fbbf24;
   --glass: rgba(15, 23, 42, 0.6); --glass-border: rgba(148, 163, 184, 0.35);
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%);
@@ -319,7 +343,7 @@ body.young-mode .badge { font-size: 1rem; padding: 8px 16px; }
 .mistake-card {
   background: rgba(255, 255, 255, 0.65);
   border: 1px solid var(--glass-border);
-  border-left: 6px solid var(--bad);
+  border-inline-start: 6px solid var(--bad);
   border-radius: 16px;
   padding: 18px 20px;
   margin: 16px 0;
@@ -374,7 +398,7 @@ body.dark .lesson-card { background: rgba(30, 41, 59, 0.65); }
 }
 body.dark .plan-day { background: rgba(30, 41, 59, 0.55); }
 .plan-day h3 { margin: 0 0 8px; }
-.plan-today { border-left: 6px solid var(--accent); }
+.plan-today { border-inline-start: 6px solid var(--accent); }
 
 /* --- Phase 20: UI polish (dashboard, focus, motion, small screens) --- */
 .dash-grid {
@@ -391,8 +415,9 @@ body.dark .plan-day { background: rgba(30, 41, 59, 0.55); }
 .dash-card span:last-child { color: var(--ink-soft); font-size: 0.9rem; text-align: center; }
 .dash-icon { font-size: 1.6rem; }
 a:focus-visible, button:focus-visible, input:focus-visible,
-select:focus-visible, .option:focus-visible {
-  outline: 3px solid var(--accent-2); outline-offset: 2px;
+select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible,
+.option:focus-visible {
+  outline: 3px solid var(--focus); outline-offset: 2px;
 }
 .card { transition: transform 0.15s ease, box-shadow 0.15s ease; }
 a:hover > .card { transform: translateY(-3px); box-shadow: var(--shadow); }
@@ -416,7 +441,7 @@ a:hover > .card { transform: translateY(-3px); box-shadow: var(--shadow); }
 @media (max-width: 860px) { .mock-timer { top: 64px; } }
 
 /* --- Phase 22: study plan v2 --- */
-.plan-tick { display: inline-block; margin-left: 8px; }
+.plan-tick { display: inline-block; margin-inline-start: 8px; }
 .plan-tick label { cursor: pointer; font-weight: 600; }
 .plan-tick input[type="checkbox"] { width: 18px; height: 18px;
   vertical-align: -3px; accent-color: #16a34a; }
@@ -426,3 +451,133 @@ a:hover > .card { transform: translateY(-3px); box-shadow: var(--shadow); }
 /* --- Phase 23: parent weekly summary --- */
 .weekly-card { border-top: 1px solid rgba(15,36,64,0.12);
   padding: 14px 4px 4px; margin-top: 14px; }
+
+/* --- Phase 32: accessibility, RTL, dark-mode and print polish ---
+   RTL: <html dir="rtl"> for Urdu/Sindhi (base.html). The shell is flex,
+   so the sidebar/topbar mirror on their own; the rules below cover the
+   physical bits flex cannot flip (drawer slide direction, hover nudge,
+   bar gradient) plus bidi isolation so English lesson text and numbers
+   stay readable inside an RTL page (and Urdu/Sindhi lines, marked
+   dir="rtl" in lesson.html, stay RTL on English pages). */
+.skip-link {
+  position: absolute; inset-inline-start: 12px; top: -60px; z-index: 100;
+  padding: 12px 20px; border-radius: 0 0 14px 14px; font-weight: 700;
+  background: var(--ink); color: #fff; text-decoration: none;
+  transition: top 0.2s ease;
+}
+body.dark .skip-link { background: #f1f5f9; color: #0f172a; }
+.skip-link:focus-visible { top: 0; outline: 3px solid var(--focus); outline-offset: 2px; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+main:focus { outline: none; } /* skip-link target, not a tab stop look */
+a { color: var(--accent); }
+[dir="ltr"], [dir="rtl"] { unicode-bidi: isolate; }
+.stat .num, code { direction: ltr; unicode-bidi: isolate; }
+code {
+  background: var(--surface-strong); color: var(--ink);
+  padding: 1px 6px; border-radius: 6px; font-size: 0.95em;
+}
+::placeholder { color: var(--ink-soft); opacity: 1; }
+input, select, textarea { color: var(--ink); }
+
+/* Tap targets: at least 44px for main actions everywhere (young mode
+   already uses 64px). */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; min-height: 44px; text-align: center;
+}
+.side-link { min-height: 44px; }
+.user-chip { min-height: 44px; }
+.lang-switch a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px;
+}
+.topbar-search input, .topbar-search button { min-height: 44px; }
+input:not([type="checkbox"]):not([type="radio"]),
+select, textarea { min-height: 44px; }
+.plan-tick input[type="checkbox"] { width: 22px; height: 22px; }
+.plan-tick label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+
+/* RTL mirroring that flex/logical properties do not cover. */
+[dir="rtl"] .option:hover { transform: translateX(-6px) scale(1.01); }
+[dir="rtl"] .bar { background: linear-gradient(-90deg, #22d3ee, #2563eb); }
+[dir="rtl"] .bar-gold { background: linear-gradient(-90deg, #fbbf24, #f59e0b); }
+[dir="rtl"] .bar-good { background: linear-gradient(-90deg, #4ade80, #16a34a); }
+[dir="rtl"] .brand span {
+  background: linear-gradient(-90deg, var(--accent), #2563eb);
+  -webkit-background-clip: text; background-clip: text;
+}
+@media (max-width: 860px) {
+  /* Drawer sits at the inline-start edge (right in RTL) and slides
+     in from that side. */
+  [dir="rtl"] .sidebar { transform: translateX(105%); }
+  [dir="rtl"] .sidebar.open { transform: none; }
+}
+
+/* Dark-mode audit fixes, all through the theme variables above:
+   cards, badges, bars, tables, inputs and code/formula text. */
+body.dark .card p, body.dark .muted, body.dark .sidebar-note,
+body.dark .stat .lbl, body.dark .dash-card span:last-child,
+body.dark .mistake-meta, body.dark th { color: var(--ink-soft); }
+body.dark .mistake-card, body.dark .lesson-card, body.dark .plan-day {
+  background: var(--surface);
+}
+body.dark .mistake-why { background: rgba(245, 158, 11, 0.18); color: var(--ink); }
+body.dark .mistake-options li.correct-option {
+  background: rgba(74, 222, 128, 0.20); border-color: rgba(74, 222, 128, 0.55);
+}
+body.dark .option.correct, body.dark .option.wrong { color: var(--ink); }
+body.dark .flash { color: var(--ink); }
+body.dark .weekly-card { border-top-color: var(--border-soft); }
+body.dark .sidebar-foot { border-top-color: var(--border-soft); }
+body.dark input, body.dark select, body.dark textarea {
+  border-color: var(--border-soft);
+}
+body.dark #certificate-card { background: var(--surface); color: var(--ink); }
+
+/* Print (extends the two @media print blocks above — this one is last,
+   so it wins where they overlap): chrome hidden, reports/certificate/
+   worksheet black-on-white at full width, no awkward card splits. */
+@media print {
+  @page { margin: 14mm; }
+  .skip-link, .sidebar, .sidebar-backdrop, .topbar, .footer, .bg-orbs,
+  .no-print, .flash, nav, button, .btn, form { display: none !important; }
+  body, body.dark { background: #fff !important; color: #000 !important; font-size: 12pt; }
+  .app-shell, .main-col { display: block; }
+  .container { max-width: none; width: 100%; margin: 0; padding: 0; }
+  .glass, .panel, .card, .mistake-card, .lesson-card, .plan-day, .stat,
+  #certificate-card, #report-card {
+    background: #fff !important; color: #000 !important;
+    box-shadow: none !important; backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important; border-color: #999 !important;
+  }
+  .panel { margin-top: 0; animation: none; }
+  .muted, .urdu, .mistake-meta, .answer-line, .card p, th, .stat .lbl {
+    color: #333 !important;
+  }
+  a { color: #000 !important; text-decoration: none; }
+  .badge {
+    background: #fff !important; color: #000 !important;
+    border: 1px solid #666;
+  }
+  .bar-wrap {
+    background: #fff !important; border: 1px solid #666;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .bar {
+    background: #444 !important;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  #certificate-card {
+    border: 3px solid #000 !important; page-break-inside: avoid;
+    break-inside: avoid; padding: 36px 24px;
+  }
+  h1, h2, h3 { page-break-after: avoid; break-after: avoid; }
+  .mistake-card, .stat, .weekly-card, tr,
+  .worksheet-questions > li {
+    page-break-inside: avoid; break-inside: avoid;
+  }
+  table { page-break-inside: auto; }
+  img, svg { max-width: 100%; }
+}

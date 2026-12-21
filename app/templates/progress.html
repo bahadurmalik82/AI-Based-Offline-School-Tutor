@@ -68,7 +68,7 @@
   {% for s in mastery.subjects %}
     <p><b>{{ s.subject }}</b> — {{ s.band }}{% if s.n %} (estimated {{ (s.mastery * 100) | int }}% now · {{ s.correct }}/{{ s.n }} right{% if s.days_since_last_practised == 0 %} · practised today{% elif s.days_since_last_practised == 1 %} · last practised yesterday{% elif s.days_since_last_practised is not none %} · last practised {{ s.days_since_last_practised }} days ago{% endif %}){% if s.fading %} — <b>🍂 Fading — revise to keep it</b>{% endif %}{% else %} (no answers yet){% endif %}</p>
     {% if s.mastery is not none %}
-    <div class="bar-wrap"><div class="bar" data-w="{{ (s.mastery * 100) | int }}"></div></div>
+    <div class="bar-wrap" aria-hidden="true"><div class="bar" data-w="{{ (s.mastery * 100) | int }}"></div></div>
     {% endif %}
   {% endfor %}
   <h3>Per lesson (Class {{ grade }})</h3>
@@ -107,11 +107,11 @@
 </div>
 <div class="panel glass">
   <h2>How correct are you?</h2>
-  <div class="bar-wrap"><div class="bar bar-good" data-w="{{ accuracy }}"></div></div>
+  <div class="bar-wrap" aria-hidden="true"><div class="bar bar-good" data-w="{{ accuracy }}"></div></div>
   {% for row in per_subject %}
     {% set pct = (100 * row.c / row.n) | int %}
     <p><b>{{ row.subject }}</b> — {{ row.c }}/{{ row.n }} correct ({{ pct }}%)</p>
-    <div class="bar-wrap"><div class="bar" data-w="{{ pct }}"></div></div>
+    <div class="bar-wrap" aria-hidden="true"><div class="bar" data-w="{{ pct }}"></div></div>
   {% else %}
     <p class="muted">No quiz answers yet — take a quiz and your bars will fill up here!</p>
   {% endfor %}

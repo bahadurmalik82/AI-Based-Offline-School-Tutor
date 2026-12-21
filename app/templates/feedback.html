@@ -13,7 +13,7 @@
   {% endif %}
   <p style="font-size:1.1rem">{{ q.explanation }}</p>
   <p>
-    <button class="btn{% if young_mode %} btn-gold{% else %} btn-small btn-gold{% endif %}" type="button" onclick="ostSpeak(feedbackSpeakText, {msgEl: document.getElementById('feedback-listen-msg')})">🔊 Listen</button>
+    <button class="btn{% if young_mode %} btn-gold{% else %} btn-small btn-gold{% endif %}" type="button" onclick="ostSpeak(feedbackSpeakText, {msgEl: document.getElementById('feedback-listen-msg')})" aria-label="Listen read aloud"><span aria-hidden="true">🔊</span> Listen</button>
     <span id="feedback-listen-msg" class="muted"></span>
   </p>
   {% if p_next is not none and not young_mode %}

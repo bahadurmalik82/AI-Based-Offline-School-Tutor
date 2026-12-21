@@ -8,17 +8,17 @@
   {% endif %}
   <span class="badge">{{ lesson.subject }} · Class {{ lesson.level }}</span>
   <h1>{{ lesson.title }}</h1>
-  <p class="urdu">{{ lesson.title_urdu }}</p>
+  <p class="urdu" dir="rtl" lang="ur">{{ lesson.title_urdu }}</p>
   <p>
-    <button class="btn{% if young_mode %} btn-gold{% else %} btn-small btn-gold{% endif %}" type="button" id="listen-btn" onclick="readAloud()">🔊 Listen</button>
-    <button class="btn btn-small btn-ghost" type="button" id="stop-btn" onclick="stopAloud()" style="display:none">⏹ Stop</button>
+    <button class="btn{% if young_mode %} btn-gold{% else %} btn-small btn-gold{% endif %}" type="button" id="listen-btn" onclick="readAloud()" aria-label="Listen to this lesson read aloud"><span aria-hidden="true">🔊</span> Listen</button>
+    <button class="btn btn-small btn-ghost" type="button" id="stop-btn" onclick="stopAloud()" style="display:none" aria-label="Stop reading aloud"><span aria-hidden="true">⏹</span> Stop</button>
     {% if not young_mode %}
     <button class="btn btn-small btn-ghost" type="button" onclick="showBody('en')">English</button>
     <button class="btn btn-small btn-ghost" type="button" onclick="showBody('ur')">اردو</button>
     {% endif %}
     <span id="listen-msg" class="muted"></span>
   </p>
-  <div id="body-en">
+  <div id="body-en" dir="ltr" lang="en">
     {% set ns = namespace(shown=false) %}
     {% for para in lesson.body.split('\n\n') %}
     {% if not para.startswith('Urdu:') and not para.startswith('Sindhi:') %}
@@ -31,13 +31,13 @@
     {% endif %}
     {% endfor %}
   </div>
-  <div id="body-ur" style="display:none">
+  <div id="body-ur" dir="rtl" style="display:none">
     {% for para in lesson.body.split('\n\n') %}
     {% if para.startswith('Urdu:') or para.startswith('Sindhi:') %}
-    <p class="urdu" style="font-size:1.25rem;line-height:1.9">{{ para }}</p>
+    <p class="urdu" dir="rtl" lang="{{ 'sd' if para.startswith('Sindhi:') else 'ur' }}" style="font-size:1.25rem;line-height:1.9">{{ para }}</p>
     {% endif %}
     {% endfor %}
-    <p class="muted">This lesson's second-language line is shown above. The full lesson is in English — tap English to read it.</p>
+    <p class="muted" dir="ltr" lang="en">This lesson's second-language line is shown above. The full lesson is in English — tap English to read it.</p>
   </div>
   <p>
     <a class="btn" href="{{ url_for('main.quiz', lesson_id=lesson.id) }}">{% if young_mode %}▶ Start Quiz{% else %}Take the quiz ({{ n_q }} questions) →{% endif %}</a>

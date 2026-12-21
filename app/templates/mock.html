@@ -42,7 +42,7 @@
   <p class="muted" style="margin:2px 0">{{ r.taken_at[:10] }} · Class {{ r.grade }}
     · {{ r.subject }}{% if r.negative %} · −0.25{% endif %} —
     <b>{{ r.pct|round|int }}%</b></p>
-  <div class="bar-wrap"><div class="bar{% if r.pct >= 60 %} bar-good{% elif r.pct >= 40 %} bar-gold{% endif %}" style="width:{{ [r.pct, 0]|max }}%"></div></div>
+  <div class="bar-wrap" aria-hidden="true"><div class="bar{% if r.pct >= 60 %} bar-good{% elif r.pct >= 40 %} bar-gold{% endif %}" style="width:{{ [r.pct, 0]|max }}%"></div></div>
   {% endfor %}
 </div>
 {% endif %}

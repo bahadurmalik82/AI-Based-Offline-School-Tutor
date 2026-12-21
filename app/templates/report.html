@@ -7,7 +7,7 @@
   <h2>Per-subject accuracy</h2>
   {% for row in per_subject %}
     <p><b>{{ row.subject }}</b> — {{ row.c }}/{{ row.n }} correct ({{ row.pct }}%)</p>
-    <div class="bar-wrap"><div class="bar" style="width:{{ row.pct }}%"></div></div>
+    <div class="bar-wrap" aria-hidden="true"><div class="bar" style="width:{{ row.pct }}%"></div></div>
   {% else %}
     <p class="muted">No real quiz answers yet.</p>
   {% endfor %}

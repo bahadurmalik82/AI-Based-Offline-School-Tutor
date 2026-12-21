@@ -7,7 +7,7 @@
   {% for key, cat in categories.items() %}
   <a href="{{ url_for('main.picture_quiz', category=key) }}" style="text-decoration:none;color:inherit">
     <div class="card glass">
-      <div class="emoji">{{ cat.icon }}</div>
+      <div class="emoji" aria-hidden="true">{{ cat.icon }}</div>
       <h2>{{ cat.title }}</h2>
       <p class="long-text">{{ cat['items']|length }} pictures to learn</p>
       <p><span class="btn btn-small">Play →</span></p>

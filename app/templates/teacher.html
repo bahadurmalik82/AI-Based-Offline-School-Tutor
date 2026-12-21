@@ -15,13 +15,12 @@
   <h2>📢 Post an announcement</h2>
   <p class="muted">Your students will see this on their home page.</p>
   <form method="post" action="{{ url_for('main.announce') }}">
-    <label>Title</label>
-    <input name="title" placeholder="e.g. Exam on Friday" required>
-    <label>Message</label>
-    <textarea name="body" rows="3" placeholder="Write your message for the students…" required></textarea>
-    <label>Publish at (optional — leave empty to post now)
-      <input type="datetime-local" name="publish_at">
-    </label>
+    <label for="announce-title">Title</label>
+    <input id="announce-title" name="title" placeholder="e.g. Exam on Friday" required>
+    <label for="announce-body">Message</label>
+    <textarea id="announce-body" name="body" rows="3" placeholder="Write your message for the students…" required></textarea>
+    <label for="announce-publish-at">Publish at (optional — leave empty to post now)</label>
+      <input id="announce-publish-at" type="datetime-local" name="publish_at">
     <button class="btn" type="submit">Post announcement →</button>
   </form>
   {% if stats.announcements %}
@@ -44,7 +43,7 @@
   {% if stats.metrics.accuracy is not none %}
   <p><b>{{ (stats.metrics.accuracy * 100) | int }}% accurate</b> at predicting whether a student gets the next question right — measured on {{ stats.metrics.n_real }} real answers.</p>
   <p class="muted">Measured on: {{ stats.metrics.measured_on }}. This number comes only from real quiz answers in this app — it changes as students answer more questions.</p>
-  <div class="bar-wrap"><div class="bar bar-good" data-w="{{ (stats.metrics.accuracy * 100) | int }}"></div></div>
+  <div class="bar-wrap" aria-hidden="true"><div class="bar bar-good" data-w="{{ (stats.metrics.accuracy * 100) | int }}"></div></div>
   {% else %}
   <p>{{ stats.metrics.measured_on }}.</p>
   {% endif %}
@@ -56,7 +55,7 @@
     <p class="muted">{{ stats.activity_total }} real answers in the last 14 days.</p>
     {% for d in stats.per_day %}
       <p>{{ d.date }} — {{ d.n }} answer{{ 's' if d.n != 1 else '' }}</p>
-      <div class="bar-wrap"><div class="bar" data-w="{{ (100 * d.n / stats.activity_max) | int if stats.activity_max else 0 }}"></div></div>
+      <div class="bar-wrap" aria-hidden="true"><div class="bar" data-w="{{ (100 * d.n / stats.activity_max) | int if stats.activity_max else 0 }}"></div></div>
     {% endfor %}
   {% else %}
     <p class="muted">No real answers yet — activity will show up here once students take quizzes.</p>
@@ -67,7 +66,7 @@
   <h2>⚠️ Weak topics (lowest accuracy first)</h2>
   {% for w in stats.weak %}
     <p><b>{{ w.subject }}</b> — {{ w.c }}/{{ w.n }} correct ({{ w.pct }}%)</p>
-    <div class="bar-wrap"><div class="bar" data-w="{{ w.pct }}"></div></div>
+    <div class="bar-wrap" aria-hidden="true"><div class="bar" data-w="{{ w.pct }}"></div></div>
   {% else %}
     <p class="muted">No real answers yet — weak topics appear once students take quizzes.</p>
   {% endfor %}
@@ -106,9 +105,8 @@
   <form method="post" action="{{ url_for('main.teacher_restore') }}"
         enctype="multipart/form-data"
         onsubmit="return confirm('Restore this backup? Current data will be replaced (a safety copy is kept first).');">
-    <label>Restore from a backup file
-      <input type="file" name="backup_file" accept=".db" required>
-    </label>
+    <label for="backup-file">Restore from a backup file</label>
+      <input id="backup-file" type="file" name="backup_file" accept=".db" required>
     <button class="btn btn-ghost" type="submit">Restore backup</button>
   </form>
 </div>
