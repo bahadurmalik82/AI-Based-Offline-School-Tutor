@@ -6,6 +6,7 @@
   <h1>Class {{ grade }} board-exam practice</h1>
   <p class="muted">10 mixed-subject questions in board-exam style — definitions, formula work and short reasoning. This is practice only: it is not stored as an exam and earns no certificate. Answer them all, then press "Check my answers".</p>
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% for q in questions %}
     <div class="panel glass" style="margin-top:14px">
       <p><b>Q{{ loop.index }}.</b> <span class="badge">{{ q.subject }}</span></p>

@@ -5,6 +5,7 @@
   <h1>Join the class ✏️</h1>
   <p class="muted">Make your own account. It stays on this computer only.</p>
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="register-full-name">Your name</label>
     <input id="register-full-name" name="full_name" autocomplete="name" placeholder="e.g. Ayesha Khan" required>
     <label for="register-username">Username (pick something short)</label>

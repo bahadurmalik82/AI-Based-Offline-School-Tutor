@@ -7,6 +7,7 @@ import secrets
 
 from flask import Flask, abort, render_template, request, session
 
+from .csrf import csrf_token, csrf_token_valid
 from .database import init_db
 from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .routes import bp
@@ -61,17 +62,21 @@ def create_app(test_config=None):
     )
 
     os.makedirs(app.instance_path, exist_ok=True)
+    # Templates embed {{ csrf_token() }} as a hidden field in every
+    # POST form (see app/csrf.py).
+    app.jinja_env.globals["csrf_token"] = csrf_token
     app.register_blueprint(bp)
     with app.app_context():
         init_db()
 
     @app.before_request
     def _csrf_origin_check():
-        """CSRF defence without token plumbing in every form: browsers
-        send Origin (or Referer) on POST; if it names a different host
-        than the one serving us, the form did not come from our pages.
-        Requests with neither header (curl, tests) are allowed — the
-        SameSite=Lax cookie already blocks cross-site POST cookies."""
+        """First CSRF layer: browsers send Origin (or Referer) on
+        POST; if it names a different host than the one serving us,
+        the form did not come from our pages. Requests with neither
+        header pass this layer but still need a valid per-form token
+        (the check below) — and the SameSite=Lax cookie already
+        blocks cross-site POST cookies."""
         if request.method != "POST":
             return None
         origin = request.headers.get("Origin") or \
@@ -80,6 +85,18 @@ def create_app(test_config=None):
             from urllib.parse import urlparse
             if urlparse(origin).netloc != request.host:
                 abort(403)
+        return None
+
+    @app.before_request
+    def _csrf_token_check():
+        """Second CSRF layer (Phase 33): every POST — login and
+        register included, no exemptions — must carry the session's
+        csrf_token hidden field, compared in constant time. A
+        missing or wrong token gets the friendly 403 page."""
+        if request.method != "POST":
+            return None
+        if not csrf_token_valid():
+            abort(403)
         return None
 
     @app.after_request
@@ -109,6 +126,14 @@ def create_app(test_config=None):
             all_subjects=SUBJECTS,
             simple_mode=session.get("simple_mode", False),
             young_mode=False), code
+
+    @app.errorhandler(403)
+    def _forbidden(_error):
+        return _error_page(
+            403,
+            "That form could not be sent",
+            "For your safety the tutor only accepts forms from its "
+            "own pages. Go back, reload the page, and try again.")
 
     @app.errorhandler(404)
     def _not_found(_error):

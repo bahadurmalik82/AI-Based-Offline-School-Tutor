@@ -15,6 +15,7 @@
   <h2>📢 Post an announcement</h2>
   <p class="muted">Your students will see this on their home page.</p>
   <form method="post" action="{{ url_for('main.announce') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="announce-title">Title</label>
     <input id="announce-title" name="title" placeholder="e.g. Exam on Friday" required>
     <label for="announce-body">Message</label>
@@ -31,6 +32,7 @@
     {% if a.publish_at and a.publish_at > stats.now_local %}<span class="badge badge-gold">🕐 scheduled for {{ a.publish_at[:16] }}</span>{% endif %}</p>
     <p style="margin:2px 0">{{ a.body }}</p>
     <form method="post" action="{{ url_for('main.delete_announcement', announcement_id=a.id) }}" style="display:inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn btn-small btn-ghost" type="submit">Delete</button>
     </form>
   </div>
@@ -105,6 +107,7 @@
   <form method="post" action="{{ url_for('main.teacher_restore') }}"
         enctype="multipart/form-data"
         onsubmit="return confirm('Restore this backup? Current data will be replaced (a safety copy is kept first).');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="backup-file">Restore from a backup file</label>
       <input id="backup-file" type="file" name="backup_file" accept=".db" required>
     <button class="btn btn-ghost" type="submit">Restore backup</button>

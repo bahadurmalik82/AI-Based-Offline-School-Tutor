@@ -13,6 +13,7 @@
       <p class="mistake-meta">{{ l.subject }} · Class {{ l.level }}</p>
       <p><a class="btn btn-small" href="{{ url_for('main.lesson', lesson_id=l.id) }}">Open lesson →</a></p>
       <form method="post" action="{{ url_for('main.toggle_bookmark', lesson_id=l.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-small btn-ghost" type="submit">Remove bookmark</button>
       </form>
     </article>

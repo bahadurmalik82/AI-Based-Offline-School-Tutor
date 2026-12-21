@@ -19,6 +19,7 @@ from flask import (
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .csrf import rotate_csrf_token
 from .database import close_db, generate_link_code, get_db, init_db
 from .i18n import LANG_NAMES, SUBJECT_BLURBS, SUBJECT_ICONS, SUBJECTS, get_labels
 from .ml import (
@@ -249,6 +250,7 @@ def register():
                 )
             db.commit()
             session.clear()  # fresh session id after privilege change
+            rotate_csrf_token()  # pre-login token is now useless
             session["user_id"] = cur.lastrowid
             session["username"] = username
             session["role"] = role
@@ -290,6 +292,7 @@ def login():
             db.commit()
             lang = session.get("lang")
             session.clear()  # fresh session id after privilege change
+            rotate_csrf_token()  # pre-login token is now useless
             if lang:
                 session["lang"] = lang
             session["user_id"] = user["id"]
@@ -348,6 +351,7 @@ def settings():
                     (generate_password_hash(new), user["id"]),
                 )
                 db.commit()
+                rotate_csrf_token()
                 flash("Password changed ✓")
             return redirect(url_for("main.settings"))
         # Profile form.

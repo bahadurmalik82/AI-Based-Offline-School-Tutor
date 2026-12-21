@@ -6,6 +6,7 @@
   <h1>Class {{ grade }} exam</h1>
   <p class="muted">10 questions from all your Class {{ grade }} subjects. Answer them all, then press "Finish exam". You need 60% or more to pass and earn a certificate.</p>
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% for q in questions %}
     <div class="panel glass" style="margin-top:14px">
       <p><b>Q{{ loop.index }}.</b> <span class="badge">{{ q.subject }}</span></p>

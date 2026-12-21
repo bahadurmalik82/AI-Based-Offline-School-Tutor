@@ -10,6 +10,7 @@
   </p>
   <p class="muted long-text">Listen, then tap the matching picture below. Tap 🔊 again to hear it once more.</p>
   <form method="post" action="{{ url_for('main.picture_answer', category=category) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="pic-grid">
       {% for key in option_keys %}
       {% set item = options[loop.index0] %}

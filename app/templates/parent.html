@@ -7,6 +7,7 @@
 <div class="panel glass form-narrow">
   <h2>🔗 {{ t.link_child }}</h2>
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="child-username">{{ t.child_username }}</label>
     <input id="child-username" name="child_username" placeholder="e.g. ayesha" required>
     <label for="child-link-code">{{ t.child_code }}</label>

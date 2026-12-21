@@ -14,6 +14,7 @@
   <p>{{ t.plan_intro }}</p>
   {% endif %}
   <form method="post" class="plan-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>{{ t.exam_date }}
       <input type="date" name="exam_date" min="{{ today }}"
              value="{{ exam_date or '' }}">
@@ -39,6 +40,7 @@
         {% if s.lesson_id %}— <a href="{{ url_for('main.lesson', lesson_id=s.lesson_id) }}">{{ s.lesson_title }}</a>
           {% if d.is_today %}
           <form method="post" action="{{ url_for('main.plan_done_toggle') }}" class="plan-tick">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="plan_date" value="{{ d.date }}">
             <input type="hidden" name="lesson_id" value="{{ s.lesson_id }}">
             <label><input type="checkbox" {% if s.done %}checked{% endif %}

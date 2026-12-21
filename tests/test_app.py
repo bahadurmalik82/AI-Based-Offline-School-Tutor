@@ -19,13 +19,33 @@ def client(tmp_path):
         yield c, db_path
 
 
+def _csrf_token(client):
+    """The session's current CSRF token, parsed from a real form the
+    way a browser would get it (the login page always renders one,
+    logged in or not). Fetching fresh each time also picks up the
+    token rotation on login/register/password change."""
+    body = client.get("/login").data.decode()
+    m = re.search(r'name="csrf_token" value="([^"]+)"', body)
+    assert m, "login page must carry a csrf_token hidden field"
+    return m.group(1)
+
+
+def _post(client, path, data=None, **kwargs):
+    """POST like a browser: fetch a page, take its csrf_token, and
+    submit it with the form. Phase 33 tests that check CSRF
+    rejection use client.post directly, without a token."""
+    data = dict(data or {})
+    data.setdefault("csrf_token", _csrf_token(client))
+    return client.post(path, data=data, **kwargs)
+
+
 def _register(client, username="ayesha", role="student", grade="5",
               password="pass1234"):
     data = {"username": username, "full_name": "Ayesha Khan",
             "role": role, "password": password}
     if role == "student":
         data["grade"] = grade
-    return client.post("/register", data=data, follow_redirects=True)
+    return _post(client, "/register", data=data, follow_redirects=True)
 
 
 def _register_teacher(client, username="miss_sara"):
@@ -46,7 +66,7 @@ def _answer_all(client, lesson_id=1):
         assert r.status_code == 200
         m = re.search(r'name="question_id" value="(\d+)"', r.data.decode())
         assert m, "quiz page must show a question"
-        r = client.post(
+        r = _post(client, 
             f"/quiz/{lesson_id}/answer",
             data={"question_id": m.group(1), "choice": "B"},
             follow_redirects=True,
@@ -184,7 +204,7 @@ def _answer_lesson_correctly(client, db_path, lesson_id=1):
         correct = db.execute(
             "SELECT correct FROM questions WHERE id = ?", (qid,)
         ).fetchone()["correct"]
-        r = client.post(
+        r = _post(client, 
             f"/quiz/{lesson_id}/answer",
             data={"question_id": qid, "choice": correct},
             follow_redirects=True,
@@ -207,7 +227,7 @@ def _take_exam(client, db_path, grade=5):
             "SELECT correct FROM questions WHERE id = ?", (int(qid),)
         ).fetchone()["correct"]
     db.close()
-    r = client.post(f"/exam/{grade}", data=data, follow_redirects=True)
+    r = _post(client, f"/exam/{grade}", data=data, follow_redirects=True)
     assert r.status_code == 200
     return r
 
@@ -356,7 +376,7 @@ def test_wrong_password_rejected(client):
     c, _ = client
     _register(c)
     c.get("/logout")
-    r = c.post("/login", data={"username": "ayesha", "password": "wrong"},
+    r = _post(c, "/login", data={"username": "ayesha", "password": "wrong"},
                follow_redirects=True)
     assert b"Wrong username or password" in r.data
 
@@ -407,7 +427,7 @@ def _play_picture_round(client, category="animals", correct=True):
                   if v["name"] == m.group(1))
     assert target in options
     pick = target if correct else next(o for o in options if o != target)
-    r = client.post(f"/picture-quiz/{category}/answer",
+    r = _post(client, f"/picture-quiz/{category}/answer",
                     data={"choice": pick}, follow_redirects=True)
     assert r.status_code == 200
     return r.data.decode()
@@ -485,7 +505,7 @@ def _answer_story(client, slug, correct=True):
             data[f"q_{i}"] = q["correct"]
         else:
             data[f"q_{i}"] = next(l for l in letters if l != q["correct"])
-    r = client.post(f"/story/{slug}/answer", data=data, follow_redirects=True)
+    r = _post(client, f"/story/{slug}/answer", data=data, follow_redirects=True)
     assert r.status_code == 200
     return r.data.decode()
 
@@ -520,7 +540,7 @@ def test_story_quiz_counts_toward_progress_and_badge(client):
 def test_story_quiz_needs_all_answers(client):
     c, _ = client
     _register(c)
-    r = c.post("/story/ali-and-the-lost-goat/answer",
+    r = _post(c, "/story/ali-and-the-lost-goat/answer",
                data={"q_0": "B"}, follow_redirects=True)
     assert r.status_code == 200
     assert "answer every question" in r.data.decode()
@@ -531,7 +551,7 @@ def test_story_quiz_needs_all_answers(client):
 def test_password_minimum_8_and_role_choice(client):
     c, db_path = client
     # 7-character password is rejected.
-    r = c.post("/register", data={
+    r = _post(c, "/register", data={
         "username": "shorty", "full_name": "Short Pass", "role": "student",
         "grade": "3", "password": "pass123"}, follow_redirects=True)
     assert b"at least 8 characters" in r.data
@@ -540,7 +560,7 @@ def test_password_minimum_8_and_role_choice(client):
         "SELECT COUNT(*) FROM users WHERE username = 'shorty'"
     ).fetchone()[0] == 0
     # Student with an out-of-range grade is rejected.
-    r = c.post("/register", data={
+    r = _post(c, "/register", data={
         "username": "bigclass", "full_name": "Big Class", "role": "student",
         "grade": "13", "password": "pass1234"}, follow_redirects=True)
     assert b"Pick a class from 1 to 12" in r.data
@@ -571,7 +591,7 @@ def test_password_minimum_8_and_role_choice(client):
 
 def test_no_demo_teacher_login(client):
     c, _ = client
-    r = c.post("/login", data={"username": "teacher", "password": "teacher123"},
+    r = _post(c, "/login", data={"username": "teacher", "password": "teacher123"},
                follow_redirects=True)
     assert b"Wrong username or password" in r.data
 
@@ -593,24 +613,24 @@ def test_parent_linking_flow(client):
     c.get("/logout")
     _register_parent(c)
     # Wrong code is rejected.
-    r = c.post("/parent", data={"child_username": "ayesha",
+    r = _post(c, "/parent", data={"child_username": "ayesha",
                                 "link_code": "XXXXXX"},
                follow_redirects=True)
     assert b"does not match" in r.data
     # Unknown child is rejected.
-    r = c.post("/parent", data={"child_username": "nobody",
+    r = _post(c, "/parent", data={"child_username": "nobody",
                                 "link_code": code},
                follow_redirects=True)
     assert b"No student with that username" in r.data
     # Correct username + code links the child.
-    r = c.post("/parent", data={"child_username": "ayesha",
+    r = _post(c, "/parent", data={"child_username": "ayesha",
                                 "link_code": code},
                follow_redirects=True)
     assert b"Linked!" in r.data
     r = c.get("/parent")
     assert b"Ayesha Khan" in r.data
     # Linking the same child twice is a no-op with a friendly message.
-    r = c.post("/parent", data={"child_username": "ayesha",
+    r = _post(c, "/parent", data={"child_username": "ayesha",
                                 "link_code": code},
                follow_redirects=True)
     assert b"already linked" in r.data
@@ -619,7 +639,7 @@ def test_parent_linking_flow(client):
     db.close()
     # Parent login lands on the parent page with the child listed.
     c.get("/logout")
-    r = c.post("/login", data={"username": "abu_ayesha",
+    r = _post(c, "/login", data={"username": "abu_ayesha",
                                "password": "parentpass1"},
                follow_redirects=True)
     assert b"My children" in r.data and b"Ayesha Khan" in r.data
@@ -900,7 +920,7 @@ def _take_board_prep(client, db_path, grade):
             "SELECT correct FROM questions WHERE id = ?", (int(qid),)
         ).fetchone()["correct"]
     db.close()
-    r = client.post(f"/board-prep/{grade}", data=data, follow_redirects=True)
+    r = _post(client, f"/board-prep/{grade}", data=data, follow_redirects=True)
     assert r.status_code == 200
     return r, subjects
 
@@ -974,7 +994,7 @@ def _answer_lesson(client, db_path, lesson_id, correct=True):
         ).fetchone()["correct"]
         choice = right if correct else next(
             letter for letter in "ABCD" if letter != right)
-        r = client.post(
+        r = _post(client, 
             f"/quiz/{lesson_id}/answer",
             data={"question_id": qid, "choice": choice},
             follow_redirects=True,
@@ -1131,7 +1151,7 @@ def test_phase4_due_review_and_revise(client):
         "SELECT correct FROM questions WHERE id = 1"
     ).fetchone()["correct"]
     db.close()
-    r = c.post("/quiz/1/answer", data={"question_id": "1", "choice": right},
+    r = _post(c, "/quiz/1/answer", data={"question_id": "1", "choice": right},
                follow_redirects=True)
     assert r.status_code == 200
     db = sqlite3.connect(db_path)
@@ -1238,7 +1258,7 @@ def test_phase4_parent_mastery_summary(client):
     db.close()
     c.get("/logout")
     _register_parent(c)
-    c.post("/parent", data={"child_username": "ayesha", "link_code": code},
+    _post(c, "/parent", data={"child_username": "ayesha", "link_code": code},
            follow_redirects=True)
     r = c.get("/parent")
     body = r.data.decode()
@@ -1298,7 +1318,7 @@ def test_phase5_settings_change_persists(client):
     assert r.status_code == 200
     assert b"Ayesha Khan" in r.data
     # Change name + language + class + simple mode.
-    r = c.post("/settings", data={
+    r = _post(c, "/settings", data={
         "form": "profile", "full_name": "Ayesha Malik", "grade": "6",
         "lang": "ur", "simple_mode": "on"}, follow_redirects=True)
     assert b"Settings saved" in r.data
@@ -1320,11 +1340,11 @@ def test_phase5_settings_validation(client):
     c, db_path = client
     _register(c)
     # Empty name is rejected; bad grade is rejected.
-    r = c.post("/settings", data={
+    r = _post(c, "/settings", data={
         "form": "profile", "full_name": "", "grade": "5", "lang": "en"},
         follow_redirects=True)
     assert b"full name" in r.data
-    r = c.post("/settings", data={
+    r = _post(c, "/settings", data={
         "form": "profile", "full_name": "Ayesha Khan", "grade": "13",
         "lang": "en"}, follow_redirects=True)
     assert b"Pick a class from 1 to 12" in r.data
@@ -1339,34 +1359,34 @@ def test_phase5_password_change(client):
     c, _ = client
     _register(c, password="pass1234")
     # Wrong current password is rejected.
-    r = c.post("/settings", data={
+    r = _post(c, "/settings", data={
         "form": "password", "current_password": "nope1234",
         "new_password": "newpass99", "confirm_password": "newpass99"},
         follow_redirects=True)
     assert b"current password is wrong" in r.data
     # Too-short new password is rejected.
-    r = c.post("/settings", data={
+    r = _post(c, "/settings", data={
         "form": "password", "current_password": "pass1234",
         "new_password": "short", "confirm_password": "short"},
         follow_redirects=True)
     assert b"at least 8 characters" in r.data
     # Mismatched confirmation is rejected.
-    r = c.post("/settings", data={
+    r = _post(c, "/settings", data={
         "form": "password", "current_password": "pass1234",
         "new_password": "newpass99", "confirm_password": "otherpass"},
         follow_redirects=True)
     assert b"do not match" in r.data
     # A good change works, and the old password stops working.
-    r = c.post("/settings", data={
+    r = _post(c, "/settings", data={
         "form": "password", "current_password": "pass1234",
         "new_password": "newpass99", "confirm_password": "newpass99"},
         follow_redirects=True)
     assert b"Password changed" in r.data
     c.get("/logout")
-    r = c.post("/login", data={"username": "ayesha", "password": "pass1234"},
+    r = _post(c, "/login", data={"username": "ayesha", "password": "pass1234"},
                follow_redirects=True)
     assert b"Wrong username or password" in r.data
-    r = c.post("/login", data={"username": "ayesha", "password": "newpass99"},
+    r = _post(c, "/login", data={"username": "ayesha", "password": "newpass99"},
                follow_redirects=True)
     assert b"Welcome back" in r.data
 
@@ -1413,7 +1433,7 @@ def test_phase5_announcements_teacher_to_student(client):
     db.close()
     # A student cannot post an announcement.
     _register(c)
-    r = c.post("/announce", data={"title": "Sneaky", "body": "I am a student"},
+    r = _post(c, "/announce", data={"title": "Sneaky", "body": "I am a student"},
                follow_redirects=True)
     assert "Teacher dashboard" not in r.data.decode()
     db = sqlite3.connect(db_path)
@@ -1426,7 +1446,7 @@ def test_phase5_announcements_teacher_to_student(client):
     _register_teacher(c)
     r = c.get("/teacher")
     assert "Post an announcement" in r.data.decode()
-    r = c.post("/announce", data={
+    r = _post(c, "/announce", data={
         "title": "Exam on Friday",
         "body": "Bring your books and a pencil."},
         follow_redirects=True)
@@ -1441,7 +1461,7 @@ def test_phase5_announcements_teacher_to_student(client):
     # The student sees it on their home page, newest first, with the
     # teacher's name and date.
     c.get("/logout")
-    c.post("/login", data={"username": "ayesha", "password": "pass1234"},
+    _post(c, "/login", data={"username": "ayesha", "password": "pass1234"},
            follow_redirects=True)
     r = c.get("/")
     body = r.data.decode()
@@ -1451,13 +1471,13 @@ def test_phase5_announcements_teacher_to_student(client):
     assert "Ayesha Khan" in body  # teacher name (default full_name)
     # A teacher can delete their own announcement.
     c.get("/logout")
-    c.post("/login", data={"username": "miss_sara", "password": "teachpass1"},
+    _post(c, "/login", data={"username": "miss_sara", "password": "teachpass1"},
            follow_redirects=True)
     db = sqlite3.connect(db_path)
     ann_id = db.execute(
         "SELECT id FROM announcements").fetchone()[0]
     db.close()
-    r = c.post(f"/announce/{ann_id}/delete", follow_redirects=True)
+    r = _post(c, f"/announce/{ann_id}/delete", follow_redirects=True)
     assert b"Announcement deleted" in r.data
     db = sqlite3.connect(db_path)
     assert db.execute(
@@ -1501,20 +1521,20 @@ def test_phase6_young_mode_toggle_in_settings(client):
     r = c.get("/settings")
     assert "Big buttons" in r.data.decode()
     # Turning it on adds the young-mode class everywhere.
-    r = c.post("/settings", data={
+    r = _post(c, "/settings", data={
         "form": "profile", "full_name": "Ayesha Khan", "grade": "5",
         "lang": "en", "young_mode": "on"}, follow_redirects=True)
     assert b"Settings saved" in r.data
     assert 'class="young-mode"' in c.get("/").data.decode()
     # Turning it off again removes the class for a Class 5 student.
-    c.post("/settings", data={
+    _post(c, "/settings", data={
         "form": "profile", "full_name": "Ayesha Khan", "grade": "5",
         "lang": "en"}, follow_redirects=True)
     assert 'class="young-mode"' not in c.get("/").data.decode()
     # A Class 1 student stays in young mode even with the box unticked.
     c.get("/logout")
     _register(c, username="little", grade="1")
-    c.post("/settings", data={
+    _post(c, "/settings", data={
         "form": "profile", "full_name": "Little One", "grade": "1",
         "lang": "en"}, follow_redirects=True)
     assert 'class="young-mode"' in c.get("/").data.decode()
@@ -1555,7 +1575,7 @@ def test_phase6_young_mode_listen_buttons(client):
     # Feedback page: Listen button reads the result + explanation.
     m = re.search(r'name="question_id" value="(\d+)"', body)
     assert m, "quiz page must show a question"
-    r = c.post("/quiz/1/answer",
+    r = _post(c, "/quiz/1/answer",
                data={"question_id": m.group(1), "choice": "A"},
                follow_redirects=True)
     body = r.data.decode()
@@ -1608,7 +1628,7 @@ def _answer_one(client, lesson_id, choice):
     r = client.get(f"/quiz/{lesson_id}")
     m = re.search(r'name="question_id" value="(\d+)"', r.data.decode())
     assert m
-    return client.post(
+    return _post(client, 
         f"/quiz/{lesson_id}/answer",
         data={"question_id": m.group(1), "choice": choice},
         follow_redirects=True,
@@ -1627,7 +1647,7 @@ def test_mistake_notebook_collects_and_clears(client):
     correct = conn.execute(
         "SELECT correct FROM questions WHERE id=?", (qid,)).fetchone()[0]
     wrong_choice = next(x for x in "ABCD" if x != correct)
-    c.post("/quiz/1/answer",
+    _post(c, "/quiz/1/answer",
            data={"question_id": qid, "choice": wrong_choice},
            follow_redirects=True)
     body = c.get("/mistakes").data.decode()
@@ -1652,12 +1672,12 @@ def test_bookmarks_toggle_and_list(client):
     _register(c)
     r = c.get("/bookmarks")
     assert "No bookmarks yet" in r.data.decode()
-    c.post("/lesson/1/bookmark", follow_redirects=True)
+    _post(c, "/lesson/1/bookmark", follow_redirects=True)
     r = c.get("/bookmarks")
     assert "Open lesson" in r.data.decode()
     assert "No bookmarks yet" not in r.data.decode()
     # Toggling again removes it; other users never see it.
-    c.post("/lesson/1/bookmark", follow_redirects=True)
+    _post(c, "/lesson/1/bookmark", follow_redirects=True)
     assert "No bookmarks yet" in c.get("/bookmarks").data.decode()
     c.get("/logout")
     _register(c, username="bilal")
@@ -1670,13 +1690,13 @@ def test_study_plan_route_and_logic(client):
     _register(c)
     assert "Tell me your exam date" in c.get("/plan").data.decode()
     exam = date.today() + timedelta(days=5)
-    r = c.post("/plan", data={"exam_date": exam.isoformat()},
+    r = _post(c, "/plan", data={"exam_date": exam.isoformat()},
                follow_redirects=True)
     body = r.data.decode()
     assert "5 days" in body and "Today" in body
     # Past dates are rejected, never stored.
     past = (date.today() - timedelta(days=1)).isoformat()
-    c.post("/plan", data={"exam_date": past}, follow_redirects=True)
+    _post(c, "/plan", data={"exam_date": past}, follow_redirects=True)
     conn = sqlite3.connect(db_path)
     stored = conn.execute("SELECT exam_date FROM users LIMIT 1").fetchone()[0]
     assert stored == exam.isoformat()
@@ -1711,10 +1731,10 @@ def test_phase19_security_headers_and_csrf_origin(client):
     assert r.headers["X-Frame-Options"] == "DENY"
     assert "default-src 'self'" in r.headers["Content-Security-Policy"]
     # Cross-site POST (foreign Origin) is refused; same-site is fine.
-    r = c.post("/login", data={"username": "x", "password": "y"},
+    r = _post(c, "/login", data={"username": "x", "password": "y"},
                headers={"Origin": "https://evil.example"})
     assert r.status_code == 403
-    r = c.post("/login", data={"username": "x", "password": "y"},
+    r = _post(c, "/login", data={"username": "x", "password": "y"},
                headers={"Origin": "http://localhost"})
     assert r.status_code == 200
 
@@ -1724,9 +1744,9 @@ def test_phase19_login_throttle(client):
     _register(c)
     c.get("/logout")
     for _ in range(8):
-        c.post("/login", data={"username": "ayesha",
+        _post(c, "/login", data={"username": "ayesha",
                                "password": "wrong-password"})
-    r = c.post("/login", data={"username": "ayesha",
+    r = _post(c, "/login", data={"username": "ayesha",
                                "password": "secret123"},
                follow_redirects=True)
     assert "Too many wrong tries" in r.data.decode()
@@ -1759,7 +1779,7 @@ def test_phase21_mock_exam_flow_and_analysis(client):
         data[f"q_{qid}"] = conn.execute(
             "SELECT correct FROM questions WHERE id=?",
             (qid,)).fetchone()[0]
-    r = c.post("/mock/10", data=data, follow_redirects=True)
+    r = _post(c, "/mock/10", data=data, follow_redirects=True)
     body = r.data.decode()
     assert "10 / 20" in body and "50%" in body
     assert "Subject analysis" in body and "Work on" in body
@@ -1824,10 +1844,10 @@ def test_phase22_plan_advances_rest_day_and_tickoff(client):
     assert "Rest day" in p["days"][6]["note"]
     assert p["days"][-1]["subjects"] == []
     # Tick off today's first planned lesson through the route.
-    c.post("/plan", data={"exam_date": exam.isoformat()},
+    _post(c, "/plan", data={"exam_date": exam.isoformat()},
            follow_redirects=True)
     today_item = p["days"][0]["subjects"][0]
-    r = c.post("/plan/done",
+    r = _post(c, "/plan/done",
                data={"plan_date": date.today().isoformat(),
                      "lesson_id": today_item["lesson_id"]},
                follow_redirects=True)
@@ -1838,13 +1858,13 @@ def test_phase22_plan_advances_rest_day_and_tickoff(client):
     assert p2["days"][0]["subjects"][0]["done"] is True
     # Future days cannot be ticked early.
     future = (date.today() + timedelta(days=2)).isoformat()
-    r = c.post("/plan/done",
+    r = _post(c, "/plan/done",
                data={"plan_date": future,
                      "lesson_id": today_item["lesson_id"]},
                follow_redirects=True)
     assert "has not come yet" in r.data.decode()
     # Untick works too.
-    c.post("/plan/done",
+    _post(c, "/plan/done",
            data={"plan_date": date.today().isoformat(),
                  "lesson_id": today_item["lesson_id"]},
            follow_redirects=True)
@@ -1890,7 +1910,7 @@ def test_phase23_parent_weekly_summary_and_report(client):
     data = {f"q_{q}": conn.execute(
         "SELECT correct FROM questions WHERE id=?", (q,)).fetchone()[0]
         for q in qids[:14]}
-    c.post("/mock/10", data=data, follow_redirects=True)
+    _post(c, "/mock/10", data=data, follow_redirects=True)
     from app.ml import weekly_summary
     w = weekly_summary(conn, child["id"], 10)
     assert w["this_week"]["n"] == 20 and w["this_week"]["correct"] == 14
@@ -1900,7 +1920,7 @@ def test_phase23_parent_weekly_summary_and_report(client):
     # Parent links and sees the weekly card + printable report.
     c.get("/logout")
     _register_parent(c)
-    c.post("/parent", data={"child_username": "ayesha",
+    _post(c, "/parent", data={"child_username": "ayesha",
                             "link_code": child["link_code"]},
            follow_redirects=True)
     body = c.get("/parent").data.decode()
@@ -1951,14 +1971,14 @@ def test_phase24_teacher_backup_and_restore(client):
     assert r.data[:16] == b"SQLite format 3\x00"
     backup = r.data
     # A junk file is refused and changes nothing.
-    r = c.post("/teacher/restore",
+    r = _post(c, "/teacher/restore",
                data={"backup_file": (io.BytesIO(b"not a database"),
                                      "junk.db")},
                content_type="multipart/form-data",
                follow_redirects=True)
     assert "not a tutor backup" in r.data.decode()
     # Restoring the real backup works and keeps a safety copy.
-    r = c.post("/teacher/restore",
+    r = _post(c, "/teacher/restore",
                data={"backup_file": (io.BytesIO(backup), "backup.db")},
                content_type="multipart/form-data",
                follow_redirects=True)
@@ -2022,7 +2042,7 @@ def test_phase26_subject_mock_negative_marking_and_trend(client):
     c, db_path = client
     _register(c, grade="10")
     # Start a Physics-only mock with negative marking.
-    r = c.post("/mock/start", data={"grade": "10", "subject": "Physics",
+    r = _post(c, "/mock/start", data={"grade": "10", "subject": "Physics",
                                     "negative": "1"},
                follow_redirects=True)
     body = r.data.decode()
@@ -2043,7 +2063,7 @@ def test_phase26_subject_mock_negative_marking_and_trend(client):
         elif i < 6:
             data[f"q_{qid}"] = "A" if row["correct"] != "A" else "B"
         # the rest left blank: no penalty
-    r = c.post("/mock/10", data=data, follow_redirects=True)
+    r = _post(c, "/mock/10", data=data, follow_redirects=True)
     body = r.data.decode()
     assert "3.5 / 10" in body and "35%" in body
     row = conn.execute("SELECT * FROM mock_results").fetchone()
@@ -2054,7 +2074,7 @@ def test_phase26_subject_mock_negative_marking_and_trend(client):
     assert "My mock trend" in body and "Physics" in body
     assert "Average" in body
     # A subject that is not in the class is refused.
-    r = c.post("/mock/start", data={"grade": "10", "subject": "Sindhi"},
+    r = _post(c, "/mock/start", data={"grade": "10", "subject": "Sindhi"},
                follow_redirects=True)
     assert "not in this class" in r.data.decode()
     conn.close()
@@ -2096,7 +2116,7 @@ def test_phase27_teacher_class_csv_and_scheduled_announcement(client):
     # visible to the teacher with a scheduled badge.
     from datetime import datetime, timedelta
     future = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
-    r = c.post("/announce", data={
+    r = _post(c, "/announce", data={
         "title": "Mock on Friday", "body": "Bring notebooks.",
         "publish_at": future}, follow_redirects=True)
     assert "Announcement scheduled" in r.data.decode()
@@ -2110,7 +2130,7 @@ def test_phase27_teacher_class_csv_and_scheduled_announcement(client):
     # An announcement published now shows on the home page.
     c.get("/logout")
     _register_teacher(c, username="miss_fatima")
-    c.post("/announce", data={"title": "Welcome back",
+    _post(c, "/announce", data={"title": "Welcome back",
                               "body": "Classes resume Monday."},
            follow_redirects=True)
     c.get("/logout")
@@ -2365,3 +2385,130 @@ def test_phase32_print_rtl_dark_and_focus_css(client):
     assert "--ink-soft: #aebfd3" in css
     assert "--badge-gold-ink: #fcd34d" in css
     assert "--urdu: #c4b5fd" in css
+
+
+def test_phase33_csrf_missing_token_rejected(client):
+    c, db_path = client
+    # Login and register are not exempt: no token, no entry — even
+    # with otherwise-valid data, and the reply is the friendly 403
+    # page, never a traceback.
+    r = c.post("/login", data={"username": "ayesha",
+                               "password": "pass1234"})
+    assert r.status_code == 403
+    assert b"That form could not be sent" in r.data
+    assert b"Traceback" not in r.data
+    r = c.post("/register", data={
+        "username": "ayesha", "full_name": "Ayesha Khan",
+        "role": "student", "grade": "5", "password": "pass1234"})
+    assert r.status_code == 403
+    db = sqlite3.connect(db_path)
+    assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+    # An authenticated action without a token is refused too, and
+    # nothing changes behind the scenes.
+    _register(c)
+    r = c.post("/lesson/1/bookmark")
+    assert r.status_code == 403
+    assert db.execute(
+        "SELECT COUNT(*) FROM bookmarks").fetchone()[0] == 0
+    db.close()
+
+
+def test_phase33_csrf_wrong_token_rejected(client):
+    c, _ = client
+    _register(c)
+    c.get("/logout")
+    # A made-up token on login is refused even with the right
+    # password; the real token (via _post) still works.
+    r = c.post("/login", data={"username": "ayesha",
+                               "password": "pass1234",
+                               "csrf_token": "not-the-real-token"})
+    assert r.status_code == 403
+    assert b"That form could not be sent" in r.data
+    r = _post(c, "/login", data={"username": "ayesha",
+                                 "password": "pass1234"},
+              follow_redirects=True)
+    assert b"Welcome back" in r.data
+    # Wrong token on an authenticated action is refused as well.
+    r = c.post("/settings", data={
+        "form": "profile", "full_name": "Hacked Name", "grade": "5",
+        "lang": "en", "csrf_token": "not-the-real-token"})
+    assert r.status_code == 403
+    assert b"Hacked Name" not in c.get("/settings").data
+
+
+def test_phase33_csrf_normal_flow_and_rotation(client):
+    c, _ = client
+    # Register -> quiz works end to end with real tokens.
+    _register(c)
+    pages = _answer_all(c, lesson_id=1)
+    assert any("Correct" in p or "Not quite" in p for p in pages)
+    # The token rotates on login: the pre-login token is dead after.
+    c.get("/logout")
+    pre_login = _csrf_token(c)
+    r = _post(c, "/login", data={"username": "ayesha",
+                                 "password": "pass1234"},
+              follow_redirects=True)
+    assert b"Welcome back" in r.data
+    post_login = _csrf_token(c)
+    assert post_login != pre_login
+    r = c.post("/lesson/1/bookmark",
+               data={"csrf_token": pre_login})
+    assert r.status_code == 403
+    r = _post(c, "/lesson/1/bookmark", follow_redirects=True)
+    assert r.status_code == 200
+    # Every POST form in every template carries the hidden field.
+    import pathlib
+    templates = pathlib.Path(__file__).parent.parent / "app" / "templates"
+    post_forms = 0
+    for path in sorted(templates.glob("*.html")):
+        text = path.read_text()
+        for form in re.findall(
+                r'<form\b[^>]*method="post"[^>]*>(.*?)</form>',
+                text, flags=re.S | re.I):
+            post_forms += 1
+            assert 'name="csrf_token"' in form, path.name
+    assert post_forms == 19
+
+
+def test_phase33_password_change_wrong_current_refused(client):
+    c, _ = client
+    _register(c, password="pass1234")
+    # The settings page asks for the current password, labelled.
+    body = c.get("/settings").data.decode()
+    assert 'for="settings-current-password"' in body
+    assert 'name="current_password"' in body
+    r = _post(c, "/settings", data={
+        "form": "password", "current_password": "wrongpass1",
+        "new_password": "newpass99", "confirm_password": "newpass99"},
+        follow_redirects=True)
+    assert b"current password is wrong" in r.data
+    # Password unchanged: the old one still logs in, the attempted
+    # new one does not.
+    c.get("/logout")
+    r = _post(c, "/login", data={"username": "ayesha",
+                                 "password": "newpass99"},
+              follow_redirects=True)
+    assert b"Wrong username or password" in r.data
+    r = _post(c, "/login", data={"username": "ayesha",
+                                 "password": "pass1234"},
+              follow_redirects=True)
+    assert b"Welcome back" in r.data
+
+
+def test_phase33_password_change_correct_current_works(client):
+    c, _ = client
+    _register(c, password="pass1234")
+    r = _post(c, "/settings", data={
+        "form": "password", "current_password": "pass1234",
+        "new_password": "newpass99", "confirm_password": "newpass99"},
+        follow_redirects=True)
+    assert b"Password changed" in r.data
+    c.get("/logout")
+    r = _post(c, "/login", data={"username": "ayesha",
+                                 "password": "pass1234"},
+              follow_redirects=True)
+    assert b"Wrong username or password" in r.data
+    r = _post(c, "/login", data={"username": "ayesha",
+                                 "password": "newpass99"},
+              follow_redirects=True)
+    assert b"Welcome back" in r.data

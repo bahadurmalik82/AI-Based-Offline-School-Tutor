@@ -16,6 +16,7 @@
     <div class="bar-wrap" aria-hidden="true" style="margin:8px 0 0"><div class="bar" id="timer-bar"></div></div>
   </div>
   <form method="post" id="mock-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% for q in questions %}
     <div class="panel glass" style="margin-top:14px">
       <p><b>Q{{ loop.index }}.</b> <span class="badge">{{ q.subject }}</span></p>

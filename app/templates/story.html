@@ -20,6 +20,7 @@
 <div class="panel glass">
   <h2>❓ Now answer 3 questions about the story</h2>
   <form method="post" action="{{ url_for('main.story_answer', slug=story.slug) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% for q in story.questions %}
     {% set qi = loop.index0 %}
     <div class="panel glass" style="margin:12px 0">

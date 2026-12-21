@@ -7,6 +7,7 @@
   <p>{{ t.mock_intro }}</p>
   <p class="muted">{{ t.mock_practice_note }}</p>
   <form method="post" action="{{ url_for('main.mock_start') }}" class="plan-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>{{ t.mock_class }}
       <select name="grade" id="mock-grade">
         {% for g in (9, 10, 11, 12) %}

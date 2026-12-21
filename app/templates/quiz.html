@@ -13,6 +13,7 @@
     <span id="quiz-listen-msg" class="muted"></span>
   </p>
   <form method="post" action="{{ url_for('main.answer', lesson_id=lesson.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="question_id" value="{{ q.id }}">
     <button class="option" type="submit" name="choice" value="A">A. {{ q.option_a }}</button>
     <button class="option" type="submit" name="choice" value="B">B. {{ q.option_b }}</button>

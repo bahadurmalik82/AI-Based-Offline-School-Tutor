@@ -6,6 +6,7 @@
 <div class="panel glass form-narrow">
   <h2>👤 My account</h2>
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="form" value="profile">
     <label for="settings-full-name">Full name</label>
     <input id="settings-full-name" name="full_name" autocomplete="name" value="{{ user.full_name }}" required>
@@ -49,6 +50,7 @@
 <div class="panel glass form-narrow">
   <h2>🔑 Change password</h2>
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="form" value="password">
     <label for="settings-current-password">Current password</label>
     <input id="settings-current-password" type="password" name="current_password" autocomplete="current-password" required>
