@@ -1,15 +1,16 @@
-"""Seed data: 208 lessons and 832 quiz questions — the real curriculum
+"""Seed data: 240 lessons and 960 quiz questions — the real curriculum
 content only. No demo accounts, no synthetic users, no synthetic
 answers: every account and every answer in the database is real.
 
 Classes 1-5 live in curriculum.py (36 lessons), seed.py (9 lessons)
 and curriculum_1_5_extra.py (45 lessons — Phase 29 second lessons);
 Classes 6-8 in curriculum_6_8.py + curriculum_6_8_extra.py
-(54 lessons — Phase 28 added a second lesson per subject), Classes 9-10 in
-curriculum_9_10.py + curriculum_9_10_extra.py (32 lessons) and
-Classes 11-12 in curriculum_11_12.py + curriculum_11_12_extra.py
-(32 lessons) — Phase 25 doubled board content to two lessons per
-subject per class. seed_all is idempotent, so existing databases
+(54 lessons — Phase 28 added a second lesson per subject), Classes 9-10 in curriculum_9_10.py +
+curriculum_9_10_extra.py + curriculum_9_10_third.py (48 lessons)
+and Classes 11-12 in curriculum_11_12.py +
+curriculum_11_12_extra.py + curriculum_11_12_third.py (48 lessons)
+— Phase 25 doubled board content, Phase 30 added a third lesson
+per board subject. seed_all is idempotent, so existing databases
 gain the new lessons/questions on startup without losing student
 data.
 """
@@ -20,14 +21,18 @@ from .curriculum_6_8_extra import LESSONS_6_8_EXTRA, QUESTIONS_6_8_EXTRA
 from .curriculum_9_10 import LESSONS_9_10, QUESTIONS_9_10
 from .curriculum_11_12 import LESSONS_11_12, QUESTIONS_11_12
 from .curriculum_9_10_extra import LESSONS_9_10_EXTRA, QUESTIONS_9_10_EXTRA
+from .curriculum_9_10_third import LESSONS_9_10_THIRD, QUESTIONS_9_10_THIRD
 from .curriculum_11_12_extra import (
     LESSONS_11_12_EXTRA, QUESTIONS_11_12_EXTRA,
+)
+from .curriculum_11_12_third import (
+    LESSONS_11_12_THIRD, QUESTIONS_11_12_THIRD,
 )
 
 ALL_NEW_LESSONS = (
     list(NEW_LESSONS) + LESSONS_1_5_EXTRA + LESSONS_6_8 + LESSONS_6_8_EXTRA
-    + LESSONS_9_10 + LESSONS_9_10_EXTRA
-    + LESSONS_11_12 + LESSONS_11_12_EXTRA
+    + LESSONS_9_10 + LESSONS_9_10_EXTRA + LESSONS_9_10_THIRD
+    + LESSONS_11_12 + LESSONS_11_12_EXTRA + LESSONS_11_12_THIRD
 )
 ALL_NEW_QUESTIONS = dict(NEW_QUESTIONS)
 ALL_NEW_QUESTIONS.update(QUESTIONS_1_5_EXTRA)
@@ -36,7 +41,9 @@ ALL_NEW_QUESTIONS.update(QUESTIONS_6_8_EXTRA)
 ALL_NEW_QUESTIONS.update(QUESTIONS_9_10)
 ALL_NEW_QUESTIONS.update(QUESTIONS_11_12)
 ALL_NEW_QUESTIONS.update(QUESTIONS_9_10_EXTRA)
+ALL_NEW_QUESTIONS.update(QUESTIONS_9_10_THIRD)
 ALL_NEW_QUESTIONS.update(QUESTIONS_11_12_EXTRA)
+ALL_NEW_QUESTIONS.update(QUESTIONS_11_12_THIRD)
 
 LESSONS = [
     # subject, level, title, urdu title, body

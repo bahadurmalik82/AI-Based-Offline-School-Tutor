@@ -66,8 +66,8 @@ def test_home_and_auth_pages_load(client):
 def test_seed_data_counts(client):
     _, db_path = client
     db = sqlite3.connect(db_path)
-    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 208
-    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 832
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 240
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 960
     # Phase 2: seed is curriculum only — no users, no demo teacher,
     # no synthetic rows on a fresh database.
     assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
@@ -742,7 +742,7 @@ def test_migration_removes_demo_and_synthetic_keeps_real(client):
     assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 2
     assert db.execute("SELECT COUNT(*) FROM answers").fetchone()[0] == 2
     assert db.execute(
-        "SELECT COUNT(*) FROM lessons").fetchone()[0] == 208
+        "SELECT COUNT(*) FROM lessons").fetchone()[0] == 240
     db.close()
 
 
@@ -752,8 +752,7 @@ def test_phase3_seed_counts_per_class(client):
     _, db_path = client
     db = sqlite3.connect(db_path)
     # 18 lessons / 72 questions per class for 1-8 (Phases 28-29 second
-    # lessons); 16 lessons / 64 for 9-12
-    # (Phase 25 doubled board content: 2 lessons per subject per class).
+    # lessons); 24 lessons / 96 for 9-12 (Phase 30 third board lesson).
     for grade in range(1, 13):
         n_lessons = db.execute(
             "SELECT COUNT(*) FROM lessons WHERE level = ?", (grade,)
@@ -762,7 +761,7 @@ def test_phase3_seed_counts_per_class(client):
             "SELECT COUNT(*) FROM questions q JOIN lessons l"
             " ON l.id = q.lesson_id WHERE l.level = ?", (grade,)
         ).fetchone()[0]
-        expect_lessons = 18 if grade <= 8 else 16
+        expect_lessons = 18 if grade <= 8 else 24
         assert n_lessons == expect_lessons, f"class {grade} lessons"
         assert n_q == expect_lessons * 4, f"class {grade} questions"
     # Classes 1-5 band: 90 lessons / 360 questions (Phase 29 doubled it).
@@ -773,16 +772,16 @@ def test_phase3_seed_counts_per_class(client):
         "SELECT COUNT(*) FROM questions q JOIN lessons l"
         " ON l.id = q.lesson_id WHERE l.level <= 5"
     ).fetchone()[0] == 360
-    # Bands: 54 + 32 + 32 lessons, 216 + 128 + 128 questions.
+    # Bands: 54 + 48 + 48 lessons, 216 + 192 + 192 questions.
     assert db.execute(
         "SELECT COUNT(*) FROM lessons WHERE level BETWEEN 6 AND 8"
     ).fetchone()[0] == 54
     assert db.execute(
         "SELECT COUNT(*) FROM lessons WHERE level BETWEEN 9 AND 10"
-    ).fetchone()[0] == 32
+    ).fetchone()[0] == 48
     assert db.execute(
         "SELECT COUNT(*) FROM lessons WHERE level BETWEEN 11 AND 12"
-    ).fetchone()[0] == 32
+    ).fetchone()[0] == 48
     # Every lesson has exactly 4 questions; every question has 4 options
     # and a valid correct letter + explanation.
     assert db.execute(
@@ -1981,21 +1980,21 @@ def test_phase25_board_content_doubled_and_seed_idempotent(client):
     _register(c, grade="10")
     _answer_all(c, lesson_id=1)
     db = sqlite3.connect(db_path)
-    # Two lessons per subject per board class; 64 questions per class.
+    # Three lessons per subject per board class (Phase 30); 96 q/class.
     for grade in (9, 10, 11, 12):
         rows = db.execute(
             "SELECT subject, COUNT(*) FROM lessons WHERE level = ?"
             " GROUP BY subject", (grade,)).fetchall()
-        assert len(rows) == 8 and all(n == 2 for _, n in rows)
-    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 208
-    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 832
+        assert len(rows) == 8 and all(n == 3 for _, n in rows)
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 240
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 960
     db.close()
     # Restarting (seed runs again) adds nothing and keeps real data.
     app2 = create_app({"TESTING": True, "DATABASE": db_path})
     assert app2 is not None
     db = sqlite3.connect(db_path)
-    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 208
-    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 832
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 240
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 960
     assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 1
     assert db.execute("SELECT COUNT(*) FROM answers").fetchone()[0] == 4
     # Simulate a pre-Phase-25 database: remove one new board lesson
@@ -2010,8 +2009,8 @@ def test_phase25_board_content_doubled_and_seed_idempotent(client):
     db.close()
     create_app({"TESTING": True, "DATABASE": db_path})
     db = sqlite3.connect(db_path)
-    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 208
-    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 832
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 240
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 960
     assert db.execute("SELECT COUNT(*) FROM answers").fetchone()[0] == 4
     db.close()
 
@@ -2030,7 +2029,7 @@ def test_phase26_subject_mock_negative_marking_and_trend(client):
     assert "Physics" in body and "Negative marking is ON" in body
     qids = re.findall(r'name="q_(\d+)"', body)
     qids = list(dict.fromkeys(qids))
-    assert len(qids) == 8  # 2 Physics lessons x 4 questions
+    assert len(qids) == 10  # subject mock caps at 10 (3 Physics lessons)
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     data = {}
@@ -2043,10 +2042,10 @@ def test_phase26_subject_mock_negative_marking_and_trend(client):
             data[f"q_{qid}"] = row["correct"]          # 4 correct
         elif i < 6:
             data[f"q_{qid}"] = "A" if row["correct"] != "A" else "B"
-        # last 2 left blank: no penalty
+        # the rest left blank: no penalty
     r = c.post("/mock/10", data=data, follow_redirects=True)
     body = r.data.decode()
-    assert "3.5 / 8" in body and "44%" in body
+    assert "3.5 / 10" in body and "35%" in body
     row = conn.execute("SELECT * FROM mock_results").fetchone()
     assert row["subject"] == "Physics" and row["negative"] == 1
     assert row["score"] == 3.5 and row["correct"] == 4
