@@ -66,8 +66,8 @@ def test_home_and_auth_pages_load(client):
 def test_seed_data_counts(client):
     _, db_path = client
     db = sqlite3.connect(db_path)
-    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 163
-    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 652
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 208
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 832
     # Phase 2: seed is curriculum only — no users, no demo teacher,
     # no synthetic rows on a fresh database.
     assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
@@ -742,7 +742,7 @@ def test_migration_removes_demo_and_synthetic_keeps_real(client):
     assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 2
     assert db.execute("SELECT COUNT(*) FROM answers").fetchone()[0] == 2
     assert db.execute(
-        "SELECT COUNT(*) FROM lessons").fetchone()[0] == 163
+        "SELECT COUNT(*) FROM lessons").fetchone()[0] == 208
     db.close()
 
 
@@ -751,8 +751,8 @@ def test_migration_removes_demo_and_synthetic_keeps_real(client):
 def test_phase3_seed_counts_per_class(client):
     _, db_path = client
     db = sqlite3.connect(db_path)
-    # 9 lessons / 36 questions per class for 1-5; 18 / 72 for 6-8
-    # (Phase 28 second lessons); 16 lessons / 64 for 9-12
+    # 18 lessons / 72 questions per class for 1-8 (Phases 28-29 second
+    # lessons); 16 lessons / 64 for 9-12
     # (Phase 25 doubled board content: 2 lessons per subject per class).
     for grade in range(1, 13):
         n_lessons = db.execute(
@@ -762,17 +762,17 @@ def test_phase3_seed_counts_per_class(client):
             "SELECT COUNT(*) FROM questions q JOIN lessons l"
             " ON l.id = q.lesson_id WHERE l.level = ?", (grade,)
         ).fetchone()[0]
-        expect_lessons = 9 if grade <= 5 else 18 if grade <= 8 else 16
+        expect_lessons = 18 if grade <= 8 else 16
         assert n_lessons == expect_lessons, f"class {grade} lessons"
         assert n_q == expect_lessons * 4, f"class {grade} questions"
-    # Classes 1-5 content untouched: still 45 lessons / 180 questions.
+    # Classes 1-5 band: 90 lessons / 360 questions (Phase 29 doubled it).
     assert db.execute(
         "SELECT COUNT(*) FROM lessons WHERE level <= 5"
-    ).fetchone()[0] == 45
+    ).fetchone()[0] == 90
     assert db.execute(
         "SELECT COUNT(*) FROM questions q JOIN lessons l"
         " ON l.id = q.lesson_id WHERE l.level <= 5"
-    ).fetchone()[0] == 180
+    ).fetchone()[0] == 360
     # Bands: 54 + 32 + 32 lessons, 216 + 128 + 128 questions.
     assert db.execute(
         "SELECT COUNT(*) FROM lessons WHERE level BETWEEN 6 AND 8"
@@ -1987,15 +1987,15 @@ def test_phase25_board_content_doubled_and_seed_idempotent(client):
             "SELECT subject, COUNT(*) FROM lessons WHERE level = ?"
             " GROUP BY subject", (grade,)).fetchall()
         assert len(rows) == 8 and all(n == 2 for _, n in rows)
-    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 163
-    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 652
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 208
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 832
     db.close()
     # Restarting (seed runs again) adds nothing and keeps real data.
     app2 = create_app({"TESTING": True, "DATABASE": db_path})
     assert app2 is not None
     db = sqlite3.connect(db_path)
-    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 163
-    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 652
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 208
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 832
     assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 1
     assert db.execute("SELECT COUNT(*) FROM answers").fetchone()[0] == 4
     # Simulate a pre-Phase-25 database: remove one new board lesson
@@ -2010,8 +2010,8 @@ def test_phase25_board_content_doubled_and_seed_idempotent(client):
     db.close()
     create_app({"TESTING": True, "DATABASE": db_path})
     db = sqlite3.connect(db_path)
-    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 163
-    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 652
+    assert db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 208
+    assert db.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 832
     assert db.execute("SELECT COUNT(*) FROM answers").fetchone()[0] == 4
     db.close()
 
